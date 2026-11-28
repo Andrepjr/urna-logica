@@ -1,0 +1,1267 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Urna Lógica jogável</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..900&family=JetBrains+Mono:wght@400;500;700&family=Public+Sans:wght@400;500;600;700&display=swap">
+<style>
+:root{
+  /* layout: três bancadas lado a lado. Papel (os autos do jogo) | anotações do analista | a máquina (código em execução). Barra de transporte fixa embaixo. */
+  color-scheme:light;
+  --paper:#F1F3EE; --sheet:#FBFCF9; --ink:#12201C; --mut:#4A5A54; --rule:#C8CFC6; --rule-2:#DDE2DA;
+  --blue:#2438B8; --blue-soft:#DEE3FA; --ok:#0F6B46; --ok-soft:#DCEFE3; --no:#B3261E; --no-soft:#F8E1DD;
+  --amber:#E9A91F; --amber-soft:#FBEFC8; --amber-ink:#7A5200; --seq:#A0540A; --aut:#0B6E7A;
+  --m-bg:#0E1412; --m-2:#151C19; --m-rule:#26322D; --m-ink:#E3EAE5; --m-mut:#94A39C; --m-on:#3B3212;
+  --z1:#CFDAFB; --z2:#C4E9D6; --z3:#FBE3A6; --z4:#F4C9D6; --z5:#DCD3F4;
+  --display:"Archivo","Arial Narrow",Arial,sans-serif; --sans:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.5;display:flex;flex-direction:column}
+h1,h2,h3,p,ol,ul,dl{margin:0}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+#maquina :focus-visible,.dock :focus-visible{outline-color:var(--amber)}
+
+/* ---------- barra superior ---------- */
+.top{flex:0 0 auto;display:flex;gap:20px;align-items:center;flex-wrap:wrap;padding:10px 20px;background:var(--sheet);border-bottom:1px solid var(--ink)}
+.brand{display:flex;flex-direction:column;line-height:1.1}
+.brand b{font-family:var(--display);font-stretch:125%;font-weight:800;font-size:17px;letter-spacing:.06em;text-transform:uppercase}
+.brand span{font-family:var(--mono);font-size:10.5px;letter-spacing:.04em;color:var(--mut);text-transform:uppercase}
+.nav{display:flex;flex-wrap:wrap;flex:1 1 440px;align-items:stretch}
+.navb{position:relative;min-height:44px;padding:0 14px;border:none;background:none;cursor:pointer;display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mut);border-bottom:3px solid transparent}
+.navb .num{font-family:var(--mono);font-size:11px;color:var(--mut)}
+.navb:hover{color:var(--ink)}
+.navb.on{color:var(--ink);font-weight:700;border-bottom-color:var(--ink)}
+.navb.on .num{color:var(--blue)}
+.sls{display:flex;gap:6px;align-items:center}
+.lote-id{font-family:var(--mono);font-size:11px;letter-spacing:.04em;color:var(--mut);text-transform:uppercase;margin-left:8px}
+.sl{width:26px;height:26px;border-radius:50%;border:1.5px dashed var(--rule);display:inline-flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:11px;color:var(--mut);flex:0 0 auto}
+.sl.tem{border:1.5px solid var(--ok);color:var(--ok);font-weight:700;box-shadow:0 0 0 2px var(--sheet),0 0 0 3.5px var(--ok);transform:rotate(-10deg)}
+
+/* ---------- bancadas ---------- */
+.shell{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.78fr) minmax(0,1.02fr)}
+.col{min-width:0;overflow-y:auto}
+#jogo{background-color:var(--paper);background-image:radial-gradient(circle,rgba(18,32,28,.11) 1px,transparent 1.2px);background-size:18px 18px;padding:24px 24px 40px;display:flex;flex-direction:column;gap:18px}
+#notas{background:var(--sheet);border-left:1px solid var(--ink);padding:20px 22px 40px}
+#maquina{background:var(--m-bg);color:var(--m-ink);padding:0 0 40px}
+@media (max-width:1180px){
+  html,body{height:auto}body{display:block}
+  .shell{display:block}.col{overflow:visible}
+  #notas{border-left:none;border-top:1px solid var(--ink)}
+  .dock{position:sticky;bottom:0}
+}
+
+/* ---------- papel: cabeçalho de fase, blocos ---------- */
+.cab{display:flex;gap:20px;align-items:flex-start;justify-content:space-between;padding-bottom:16px;border-bottom:2px solid var(--ink)}
+.cab-l{display:flex;flex-direction:column;gap:8px;min-width:0}
+.eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.code-tag{font-weight:700;color:var(--sheet);background:var(--ink);padding:1px 6px}
+h1{font-family:var(--display);font-stretch:112%;font-weight:800;font-size:30px;line-height:1.05;letter-spacing:-.01em;text-wrap:balance}
+.mega{font-size:clamp(34px,4.4vw,56px);font-stretch:125%;font-weight:900;text-transform:uppercase;letter-spacing:-.015em;line-height:.98}
+h2{font-family:var(--mono);font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink)}
+h2 .mut{font-weight:400;letter-spacing:.02em;text-transform:none}
+h3{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.lead{max-width:62ch;font-size:16px}.mut{color:var(--mut)}.peq{font-size:12.5px}
+.stamp{flex:0 0 auto;transform:rotate(-7deg);border:2.5px solid var(--ok);color:var(--ok);padding:6px 12px 5px;text-align:center;line-height:1.1;box-shadow:inset 0 0 0 2px var(--paper),inset 0 0 0 3.5px var(--ok);background:rgba(15,107,70,.05)}
+.stamp b{display:block;font-family:var(--display);font-stretch:125%;font-weight:900;font-size:17px;letter-spacing:.08em;text-transform:uppercase}
+.stamp span{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase}
+.card{background:var(--sheet);border:1px solid var(--ink);padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0;box-shadow:4px 4px 0 rgba(18,32,28,.10)}
+.hero{display:flex;flex-direction:column;gap:16px;padding:8px 0 20px;border-bottom:2px solid var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.sp{flex:1 1 8px}
+.btn{min-height:44px;padding:0 16px;border-radius:0;border:1.5px solid var(--ink);background:var(--sheet);cursor:pointer;font-weight:600;font-size:14px;box-shadow:2px 2px 0 var(--ink);transition:transform .08s,box-shadow .08s}
+.btn:hover{transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--ink)}
+.btn:active{transform:translate(2px,2px);box-shadow:0 0 0 var(--ink)}
+.btn.pri{background:var(--blue);border-color:var(--ink);color:#fff}
+.btn:disabled{opacity:.4;cursor:default;transform:none;box-shadow:2px 2px 0 var(--ink)}
+.form{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.campo{display:flex;flex-direction:column;gap:4px;font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+select,input[type=number]{min-height:44px;padding:0 10px;border-radius:0;border:1.5px solid var(--ink);background:var(--sheet);color:var(--ink);font-family:var(--sans);font-size:14px;text-transform:none;letter-spacing:0;max-width:100%}
+input[type=number]{width:110px;font-family:var(--mono)}
+.msg{padding:10px 14px;border:1px solid var(--ink);border-left:8px solid var(--blue);background:var(--sheet);font-size:15px}
+.msg.ok{border-left-color:var(--ok);background:var(--ok-soft)}.msg.erro{border-left-color:var(--no);background:var(--no-soft)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--rule-2);white-space:nowrap}
+th{font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:500;border-bottom:1.5px solid var(--ink)}
+td{font-family:var(--mono);font-size:13px}
+table.lote tr.cmp td{background:var(--amber-soft)}table.lote tr.swp td{background:var(--ok-soft)}table.lote tr.bad td,tr.bad td{background:var(--no-soft)}
+table.lote tr.cmp td:first-child{box-shadow:inset 4px 0 0 var(--amber)}table.lote tr.swp td:first-child{box-shadow:inset 4px 0 0 var(--ok)}table.lote tr.bad td:first-child{box-shadow:inset 4px 0 0 var(--no)}
+table.lote tr.piv td:first-child{box-shadow:inset 4px 0 0 var(--blue)}table.lote tr.piv td{font-weight:700}
+table.lote tr.fora td{opacity:.38}
+.zn{display:inline-block;min-width:30px;text-align:center;padding:0 6px;border:1px solid var(--ink)}
+.z1{background:var(--z1)}.z2{background:var(--z2)}.z3{background:var(--z3)}.z4{background:var(--z4)}.z5{background:var(--z5)}
+.barra{display:inline-block;width:56px;height:10px;background:var(--paper);border:1px solid var(--ink);vertical-align:middle;overflow:hidden}
+.barra i{display:block;height:100%;background:var(--ink)}.bn{display:inline-block;width:24px;text-align:right;margin-left:6px}
+.legenda{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--mut)}
+.qd{display:inline-block;width:13px;height:13px;vertical-align:-2px;margin-right:6px;border:1px solid var(--ink)}
+.qd.cmp{background:var(--amber)}.qd.swp{background:var(--ok)}.qd.bad{background:var(--no)}.qd.piv{background:var(--blue)}
+.lg{display:inline-block;width:26px;height:0;border-top:3px solid var(--mut);vertical-align:middle;margin-right:6px}
+.lg.tr{border-top-style:dashed;border-color:var(--aut)}.lg.ab{border-color:var(--seq)}.lg.fe{border-color:var(--blue)}.lg.so{border-top-style:dotted;border-color:var(--ok)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:0;border:1px solid var(--ink)}
+.stats div{display:flex;flex-direction:column;gap:2px;min-width:0;padding:8px 12px;border-right:1px solid var(--rule)}
+.stats span{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.stats b{font-family:var(--mono);font-size:15px;overflow-wrap:anywhere}
+/* índice da tela inicial */
+.indice{list-style:none;padding:0;display:flex;flex-direction:column}
+.indice button{width:100%;display:flex;gap:14px;align-items:baseline;text-align:left;padding:14px 4px;min-height:44px;border:none;border-bottom:1px solid var(--rule);background:none;cursor:pointer}
+.indice li:last-child button{border-bottom:none}
+.indice button:hover{background:var(--blue-soft)}
+.indice .n{font-family:var(--mono);font-size:12px;color:var(--blue);font-weight:700}
+.indice .t{font-family:var(--display);font-stretch:112%;font-weight:700;font-size:18px}
+.indice .d{flex:1;border-bottom:2px dotted var(--rule);transform:translateY(-4px);min-width:16px}
+.indice .s{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);white-space:nowrap}
+.indice .s.ok{color:var(--ok);font-weight:700}
+.indice .x{display:block;font-size:14px;color:var(--mut);font-family:var(--sans);font-weight:400;font-stretch:100%}
+/* fase 2 */
+.estr{gap:14px}.duas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media (max-width:520px){.duas{grid-template-columns:minmax(0,1fr)}}
+.zona-e{border:1px dashed var(--mut);padding:10px 12px;background:var(--paper)}
+.linha{display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-height:64px;margin-top:8px}.coluna{display:flex;flex-direction:column;gap:6px;min-height:64px;margin-top:8px;align-items:flex-start}
+.ev{position:relative;border:1.5px solid var(--ink);background:var(--sheet);padding:6px 10px 6px 26px;display:flex;flex-direction:column;min-width:92px;line-height:1.25;box-shadow:2px 2px 0 rgba(18,32,28,.18)}
+.ev::before{content:"";position:absolute;left:8px;top:50%;width:9px;height:9px;margin-top:-5px;border-radius:50%;border:1.5px solid var(--ink);background:var(--paper)}
+.ev b{font-family:var(--mono);font-size:15px}.ev span{font-family:var(--mono);font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.ev i{font-style:normal;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--blue);text-transform:uppercase;letter-spacing:.08em}
+.ev.div{border-style:dashed;border-color:var(--no);background:repeating-linear-gradient(135deg,var(--sheet) 0 6px,var(--no-soft) 6px 12px)}.ev.div span{color:var(--no)}
+.ev.foco{background:var(--amber-soft);box-shadow:0 0 0 3px var(--amber)}.ev.foco2{box-shadow:0 0 0 3px var(--blue)}
+.mao{display:flex;gap:10px;align-items:center;justify-content:center;font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.seta{color:var(--mut);font-family:var(--mono)}.vazio{color:var(--mut);font-style:italic;font-size:14px}
+/* fase 3 */
+.hud{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-end;padding-bottom:10px;border-bottom:1px solid var(--rule)}
+.hb{display:flex;flex-direction:column;gap:4px}.hb>span{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}.hb.gr{flex:1 1 160px}.hb b{font-family:var(--mono);font-size:13.5px}
+.pips{display:flex;gap:4px;align-items:center}
+.pips i{width:18px;height:12px;border:1.5px solid var(--ink);background:var(--sheet)}.pips i.on{background:var(--blue)}.pips b{margin-left:8px}
+.pt{font-style:normal;font-family:var(--mono);font-size:12px;font-weight:700;padding:1px 10px;border:1.5px dashed var(--mut);color:var(--mut)}
+.pt.on.seq{border:1.5px solid var(--seq);color:#fff;background:var(--seq)}.pt.on.aut{border:1.5px solid var(--aut);color:#fff;background:var(--aut)}
+.mapa{width:100%;height:auto;display:block}
+.ar{stroke:var(--mut);stroke-width:1.5;fill:none}
+.ar.trancada{stroke-dasharray:6 5;stroke-width:2.5}.ar.aberta{stroke-width:2.5}
+.ar.seq{stroke:var(--seq)}.ar.aut{stroke:var(--aut)}
+.ar.feito{stroke:var(--blue);stroke-width:4;stroke-dasharray:none}.ar.sol{stroke:var(--ok);stroke-width:5;stroke-dasharray:2 6;stroke-linecap:round}
+.ar.chk-ok{stroke:var(--ok);stroke-width:5.5;stroke-dasharray:none}.ar.chk-no{stroke:var(--no);stroke-width:5.5;stroke-dasharray:3 4}
+.porta{font-family:var(--mono);font-size:9.5px;font-weight:700}.porta.seq{fill:var(--seq)}.porta.aut{fill:var(--aut)}
+.no rect{fill:var(--sheet);stroke:var(--ink);stroke-width:1.25;rx:2}
+.no .nm{font-family:var(--sans);font-size:12px;font-weight:700;fill:var(--ink)}.no .sb{font-family:var(--mono);font-size:9.5px;fill:var(--mut)}
+.no.visto rect{stroke:var(--blue);stroke-width:2}
+.no.aqui rect{fill:var(--blue-soft);stroke:var(--blue);stroke-width:3}
+.no.pode{cursor:pointer}.no.pode rect{stroke:var(--blue);stroke-width:2;stroke-dasharray:4 3}.no.pode:hover rect{fill:var(--blue-soft)}
+.no.exp rect{fill:var(--amber-soft);stroke:var(--amber-ink);stroke-width:3;stroke-dasharray:none}
+.no.alvo rect{stroke:var(--ok);stroke-width:3;stroke-dasharray:none}.no.alvo-no rect{stroke:var(--no);stroke-width:3;stroke-dasharray:4 3}
+.no.ruim rect{fill:var(--no-soft);stroke:var(--no);stroke-width:2.5}
+.no.avl .nm{font-family:var(--mono);font-size:14px}
+.eu{fill:var(--blue);stroke:var(--sheet);stroke-width:2.5}
+.pst{fill:var(--sheet);stroke-width:2.5}.pst.seq{stroke:var(--seq)}.pst.aut{stroke:var(--aut)}.pst.seq.pega{fill:var(--seq)}.pst.aut.pega{fill:var(--aut)}
+.fronteira{display:flex;flex-direction:column;gap:6px;font-family:var(--mono);font-size:11px;padding-top:8px;border-top:1px solid var(--rule)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font-family:var(--mono);font-size:11.5px;padding:2px 8px;border:1px solid var(--ink);background:var(--sheet);font-variant-numeric:tabular-nums}
+.chip.pri{background:var(--amber);font-weight:700}
+.sit{border:1.5px solid var(--ink);padding:12px;display:flex;flex-direction:column;gap:2px;background:var(--paper)}.sit b{font-size:14px}.sit span{font-family:var(--mono);font-size:12.5px}
+.sit.foco{background:var(--amber-soft);box-shadow:0 0 0 3px var(--amber)}
+.log{padding-left:18px;font-family:var(--mono);font-size:12px;color:var(--mut)}
+.checks{list-style:none;padding:0;display:flex;flex-direction:column}
+.checks li{display:flex;gap:14px;align-items:baseline;padding:10px 4px;border-bottom:1px solid var(--rule)}
+.checks b{flex:0 0 84px;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase}.checks .sim b{color:var(--ok)}.checks .nao b{color:var(--no)}
+
+/* ---------- anotações (explicação simples) ---------- */
+.col-h{display:flex;flex-direction:column;gap:2px;padding-bottom:10px;margin-bottom:16px;border-bottom:2px solid var(--ink)}
+.col-h b{font-family:var(--display);font-stretch:112%;font-weight:800;font-size:19px}
+.col-h span{font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.pc{display:flex;flex-direction:column;gap:20px}
+.agora{display:flex;flex-direction:column;gap:8px;min-height:132px;padding:14px 16px 16px;background:var(--amber-soft);border:1.5px solid var(--ink);box-shadow:4px 4px 0 var(--amber)}
+.agora h3{color:var(--amber-ink)}
+.agora p{font-size:19px;line-height:1.36;font-weight:500;text-wrap:pretty}
+.bloco{display:flex;flex-direction:column;gap:6px;min-width:0}
+#notas .bloco{padding-top:14px;border-top:1px solid var(--rule)}
+#notas .bloco p{font-size:15.5px;line-height:1.55;max-width:60ch}
+
+/* ---------- a máquina (código) ---------- */
+.m-tab{display:flex;align-items:stretch;background:var(--m-2);border-bottom:1px solid var(--m-rule);position:sticky;top:0;z-index:2}
+.m-tab .f{padding:10px 16px;font-family:var(--mono);font-size:12px;color:var(--m-ink);background:var(--m-bg);border-right:1px solid var(--m-rule);border-top:2px solid var(--amber)}
+.m-tab .fn{padding:10px 16px;font-family:var(--mono);font-size:12px;color:var(--m-mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-tab .st{margin-left:auto;padding:10px 16px;font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--amber);white-space:nowrap}
+.lns{padding:12px 0;min-width:max-content}
+.ln{display:flex;font-family:var(--mono);font-size:12.5px;line-height:1.7;color:var(--m-ink);white-space:pre;padding-right:16px;border-left:3px solid transparent}
+.ln .nl{flex:0 0 44px;text-align:right;padding-right:14px;color:#5E6F68;user-select:none}
+.ln.on{background:var(--m-on);border-left-color:var(--amber)}
+.ln.on .nl{color:var(--amber);font-weight:700}
+.ln.on .tx{color:#FFF3C9}
+.m-sec{padding:16px 18px 0;display:flex;flex-direction:column;gap:8px}
+.m-sec h3{color:var(--m-mut)}
+.m-sec p{color:var(--m-ink);font-size:14px}
+.m-note{padding:8px 18px 0;font-size:12px;color:var(--m-mut)}
+.conc{font-family:var(--display);font-stretch:112%;font-weight:700;font-size:18px;color:var(--m-ink)}
+#maquina .chip{border-color:var(--m-rule);background:var(--m-2);color:var(--m-ink)}
+.calls{display:flex;flex-direction:column;border:1px solid var(--m-rule)}
+.call{display:flex;gap:10px;align-items:baseline;text-align:left;padding:8px 12px;min-height:44px;border:none;border-bottom:1px solid var(--m-rule);background:none;cursor:pointer;color:var(--m-ink)}
+.call:last-child{border-bottom:none}.call:hover{background:var(--m-2)}
+.call.on{background:var(--m-on);box-shadow:inset 3px 0 0 var(--amber)}
+.call .ix{font-family:var(--mono);font-size:11px;color:var(--m-mut)}.call .cx{display:flex;flex-direction:column;gap:1px;min-width:0}
+.call code{font-family:var(--mono);font-size:12.5px;font-weight:700;overflow-wrap:anywhere}.call .arq{font-weight:400;color:var(--m-mut)}.call .mut{font-size:12px;color:var(--m-mut)}
+.kv{display:flex;flex-direction:column;border:1px solid var(--m-rule)}
+.kv div{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:12px;padding:7px 12px;border-bottom:1px solid var(--m-rule)}
+.kv div:last-child{border-bottom:none}
+.kv dt{font-family:var(--mono);font-size:11.5px;color:var(--m-mut)}.kv dd{margin:0;font-family:var(--mono);font-size:12px;color:#FFE08A;overflow-wrap:anywhere}
+
+/* ---------- barra de transporte ---------- */
+.dock{flex:0 0 auto;background:var(--m-bg);color:var(--m-ink);border-top:1px solid var(--ink);z-index:5}
+.dock-in{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:10px 20px}
+.tr-btns{display:flex;gap:6px}
+.ib{width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--m-rule);background:var(--m-2);color:var(--m-ink);cursor:pointer}
+.ib:hover{border-color:var(--m-mut)}.ib:disabled{opacity:.35;cursor:default}
+.ib.go{background:var(--amber);border-color:var(--amber);color:#1B1400;width:56px}
+.ib svg{width:18px;height:18px;fill:currentColor}
+.tr-scrub{flex:1 1 280px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.tr-scrub input[type=range]{width:100%;height:24px;accent-color:var(--amber);margin:0;cursor:pointer}
+.tr-meta{display:flex;justify-content:space-between;gap:12px;font-family:var(--mono);font-size:11px;color:var(--m-mut);font-variant-numeric:tabular-nums}
+.tr-meta b{color:var(--m-ink);font-weight:500}
+.tr-fn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr-vazio{font-family:var(--mono);font-size:12px;color:var(--m-mut);padding:12px 0}
+.seg{display:inline-flex;border:1px solid var(--m-rule)}
+.seg button{min-height:44px;padding:0 12px;border:none;background:var(--m-2);color:var(--m-mut);cursor:pointer;font-family:var(--mono);font-size:11.5px;letter-spacing:.04em;text-transform:uppercase}
+.seg button+button{border-left:1px solid var(--m-rule)}.seg button.on{background:var(--m-ink);color:var(--m-bg);font-weight:700}
+@media (prefers-reduced-motion:reduce){.btn{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+<div class="brand"><b>Urna Lógica</b><span>Comissão Independente de Verificação</span></div>
+<div id="nav"></div>
+<div class="sls"><span id="selos" class="sls" aria-label="Selos"></span><span class="lote-id">lote 2042</span></div>
+</header>
+<main class="shell">
+<section id="jogo" class="col" aria-label="Jogo"></section>
+<aside id="notas" class="col" aria-label="Explicação simples"></aside>
+<aside id="maquina" class="col" aria-label="Por dentro do código"></aside>
+</main>
+<footer id="dock" class="dock" aria-label="Controle da execução"></footer>
+<script>
+/* ===== Rastreio de chamadas e gravação de passos ===== */
+let TR = [];
+function T(arq, fn) { const k = arq + '|' + fn; const e = TR.find(x => x.k === k); if (e) e.n++; else TR.push({ k, arq, fn, n: 1 }); }
+function rastro() { const r = TR; TR = []; return r; }
+let PASSOS = [], GRAVA = false;
+function P(k, marca, txt, vis, ult) { if (GRAVA) PASSOS.push({ k, marca, txt, vis: vis || {}, ult: !!ult }); }
+const K = {
+  bubble: 'algoritmos/ordenacao.py|bubble_sort', merge: 'algoritmos/ordenacao.py|merge_sort', quick: 'algoritmos/ordenacao.py|quick_sort', inv: 'algoritmos/ordenacao.py|primeira_inversao',
+  enq: 'estruturas/fila.py|Fila.enqueue', deq: 'estruturas/fila.py|Fila.dequeue', frente: 'estruturas/fila.py|Fila.frente',
+  push: 'estruturas/pilha.py|Pilha.push', pop: 'estruturas/pilha.py|Pilha.pop', topo: 'estruturas/pilha.py|Pilha.topo',
+  insfim: 'estruturas/lista_ligada.py|ListaDupla.inserir_fim', avlins: 'estruturas/avl.py|ArvoreAVL.inserir', avlbus: 'estruturas/avl.py|ArvoreAVL.buscar',
+  cust: 'jogo/regras_triagem.py|pode_custodiar', reter: 'jogo/regras_triagem.py|pode_reter', desc: 'jogo/regras_triagem.py|pode_descartar',
+  viz: 'modelo/grafo.py|Grafo.vizinhos', chave: 'modelo/estado.py|Estado.chave', acoes: 'jogo/regras_mapa.py|acoes_validas', aplicar: 'jogo/regras_mapa.py|aplicar', bloq: 'jogo/regras_mapa.py|explicar_bloqueio',
+  bfs: 'algoritmos/busca.py|bfs', dfs: 'algoritmos/busca.py|dfs_recursiva',
+};
+
+/* ===== Estruturas com nós encadeados ===== */
+class Pilha {
+  constructor() { this.t = null; this.n = 0; }
+  push(v) { T('estruturas/pilha.py', 'Pilha.push'); this.t = { v, p: this.t }; this.n++; }
+  pop() { T('estruturas/pilha.py', 'Pilha.pop'); if (!this.t) throw new Error('vazia'); const v = this.t.v; this.t = this.t.p; this.n--; return v; }
+  topo() { T('estruturas/pilha.py', 'Pilha.topo'); if (!this.t) throw new Error('vazia'); return this.t.v; }
+  vazia() { return this.t === null; }
+  itens() { const r = []; for (let x = this.t; x; x = x.p) r.push(x.v); return r; }
+}
+class Fila {
+  constructor() { this.f = null; this.u = null; this.n = 0; }
+  enqueue(v) { T('estruturas/fila.py', 'Fila.enqueue'); const no = { v, p: null }; if (this.u) this.u.p = no; else this.f = no; this.u = no; this.n++; }
+  dequeue() { T('estruturas/fila.py', 'Fila.dequeue'); if (!this.f) throw new Error('vazia'); const v = this.f.v; this.f = this.f.p; if (!this.f) this.u = null; this.n--; return v; }
+  frente() { T('estruturas/fila.py', 'Fila.frente'); if (!this.f) throw new Error('vazia'); return this.f.v; }
+  vazia() { return this.f === null; }
+  itens() { const r = []; for (let x = this.f; x; x = x.p) r.push(x.v); return r; }
+}
+class ListaDupla {
+  constructor() { this.i = null; this.f = null; this.n = 0; }
+  inserirFim(v) { T('estruturas/lista_ligada.py', 'ListaDupla.inserir_fim'); const no = { v, a: this.f, p: null }; if (this.f) this.f.p = no; else this.i = no; this.f = no; this.n++; }
+  fim() { T('estruturas/lista_ligada.py', 'ListaDupla.fim'); return this.f ? this.f.v : null; }
+  vazia() { return this.i === null; }
+  itens() { const r = []; for (let x = this.i; x; x = x.p) r.push(x.v); return r; }
+}
+const ROT_NOME = { LL: 'rotação simples à direita (caso esquerda-esquerda)', RR: 'rotação simples à esquerda (caso direita-direita)', LR: 'rotação dupla esquerda-direita', RL: 'rotação dupla direita-esquerda' };
+function serAvl(n) { return n ? { k: n.k, h: n.h, fb: AVL.fb(n), e: serAvl(n.e), d: serAvl(n.d) } : null; }
+function insSemBalancear(n, k) {                      // só para desenhar o "antes da rotação"
+  if (!n) return { k, h: 1, fb: 0, e: null, d: null };
+  const c = { k: n.k, e: n.e, d: n.d };
+  if (k < n.k) c.e = insSemBalancear(n.e, k); else if (k > n.k) c.d = insSemBalancear(n.d, k);
+  const he = c.e ? c.e.h : 0, hd = c.d ? c.d.h : 0; c.h = 1 + Math.max(he, hd); c.fb = he - hd; return c;
+}
+class AVL {
+  constructor() { this.r = null; this.n = 0; this.rot = { LL: 0, RR: 0, LR: 0, RL: 0 }; this.ultima = null; this.trace = false; }
+  static h(n) { return n ? n.h : 0; }
+  static fb(n) { return n ? AVL.h(n.e) - AVL.h(n.d) : 0; }
+  static up(n) { n.h = 1 + Math.max(AVL.h(n.e), AVL.h(n.d)); }
+  rotDir(y) { T('estruturas/avl.py', 'ArvoreAVL._rotacao_direita'); const x = y.e; y.e = x.d; x.d = y; AVL.up(y); AVL.up(x); return x; }
+  rotEsq(x) { T('estruturas/avl.py', 'ArvoreAVL._rotacao_esquerda'); const y = x.d; x.d = y.e; y.e = x; AVL.up(x); AVL.up(y); return y; }
+  inserir(k) {
+    T('estruturas/avl.py', 'ArvoreAVL.inserir');
+    const tr = this.trace, Q = (m, t, v, u) => { if (tr) P(K.avlins, m, t, v, u); };
+    this.ultima = null; let novo = true;
+    const antes = tr ? insSemBalancear(serAvl(this.r), k) : null;
+    Q('def _inserir', 'Vai inserir ' + k + '. Começa pela raiz.', { snap: serAvl(this.r) });
+    const rot = (tipo, n) => { this.rot[tipo]++; this.ultima = { tipo, em: n.k }; };
+    const ins = (n) => {
+      if (!n) { Q('return _No(chave)', 'Achou um lugar vazio: cria o nó ' + k + ' aqui.', { snap: antes, no: k }); return { k, e: null, d: null, h: 1 }; }
+      if (k < n.k) { Q('if chave < no.chave', k + ' é menor que ' + n.k + ': desce para a esquerda.', { no: n.k }); n.e = ins(n.e); }
+      else if (k > n.k) { Q('elif chave > no.chave', k + ' é maior que ' + n.k + ': desce para a direita.', { no: n.k }); n.d = ins(n.d); }
+      else { Q('self._duplicada = True', k + ' já existe na árvore: a inserção é recusada.', { no: n.k }); novo = false; return n; }
+      AVL.up(n); const b = AVL.fb(n);
+      if (Math.abs(b) > 1) Q('fb = alt(no.esq) - alt(no.dir)', 'Na volta, recalcula o nó ' + n.k + ': FB = ' + (b > 0 ? '+' : '') + b + '. Um lado ficou dois níveis mais alto.', { no: n.k });
+      if (b > 1 && k < n.e.k) { rot('LL', n); Q('if fb > 1 and chave < no.esq.chave', 'Caso esquerda-esquerda: rotação simples à direita em ' + n.k + '.', { no: n.k }); return this.rotDir(n); }
+      if (b < -1 && k > n.d.k) { rot('RR', n); Q('if fb < -1 and chave > no.dir.chave', 'Caso direita-direita: rotação simples à esquerda em ' + n.k + '.', { no: n.k }); return this.rotEsq(n); }
+      if (b > 1 && k > n.e.k) { rot('LR', n); Q('no.esq = self._rotacao_esquerda(no.esq)', 'Caso esquerda-direita: rotação dupla. Primeiro à esquerda no filho, depois à direita em ' + n.k + '.', { no: n.k }); n.e = this.rotEsq(n.e); return this.rotDir(n); }
+      if (b < -1 && k < n.d.k) { rot('RL', n); Q('no.dir = self._rotacao_direita(no.dir)', 'Caso direita-esquerda: rotação dupla. Primeiro à direita no filho, depois à esquerda em ' + n.k + '.', { no: n.k }); n.d = this.rotDir(n.d); return this.rotEsq(n); }
+      return n;
+    };
+    this.r = ins(this.r); if (novo) this.n++;
+    Q('return no', novo ? 'Pronto: ' + k + ' está na árvore, que continua equilibrada. Altura ' + this.altura() + '.' : 'Nada mudou na árvore.', { snap: serAvl(this.r), no: novo ? k : undefined }, true);
+    return novo;
+  }
+  buscar(k) { T('estruturas/avl.py', 'ArvoreAVL.buscar'); let n = this.r; while (n) { if (k === n.k) return true; n = k < n.k ? n.e : n.d; } return false; }
+  altura() { return AVL.h(this.r); }
+}
+
+/* ===== Ordenação com contagem ===== */
+function cmpChave(a, b) { for (let i = 0; i < a.length; i++) { if (a[i] < b[i]) return -1; if (a[i] > b[i]) return 1; } return 0; }
+const ids = v => v.map(r => r.id);
+function bubbleSort(v, chave) {
+  T('algoritmos/ordenacao.py', 'bubble_sort');
+  const m = { comparacoes: 0, movimentacoes: 0 };
+  for (let fim = v.length - 1; fim > 0; fim--) {
+    let trocou = false;
+    P(K.bubble, 'for fim in range', 'Nova passada pelas posições 1 a ' + (fim + 1) + '. O maior que sobrar vai parar na posição ' + (fim + 1) + '.', { faixa: [0, fim + 1] });
+    for (let i = 0; i < fim; i++) {
+      m.comparacoes++;
+      const inv = cmpChave(chave(v[i]), chave(v[i + 1])) > 0;
+      P(K.bubble, 'if chave(vetor[i]) > chave(vetor[i + 1])', 'Compara ' + v[i].id + ' com ' + v[i + 1].id + ': ' + (inv ? 'estão invertidos.' : 'já estão na ordem.'), { faixa: [0, fim + 1], cmp: [i, i + 1] });
+      if (inv) { const t = v[i]; v[i] = v[i + 1]; v[i + 1] = t; m.movimentacoes += 2; trocou = true;
+        P(K.bubble, 'vetor[i], vetor[i + 1] =', 'Troca os dois de lugar.', { faixa: [0, fim + 1], swap: [i, i + 1], snap: ids(v) }); }
+    }
+    if (!trocou) { P(K.bubble, 'if not trocou', 'Passada inteira sem nenhuma troca: a lista já está em ordem, pode parar.', {}); break; }
+  }
+  P(K.bubble, 'return m', 'Ordenação concluída: ' + m.comparacoes + ' comparações e ' + m.movimentacoes + ' movimentações.', { snap: ids(v) });
+  return m;
+}
+function mergeSort(v, chave) {
+  T('algoritmos/ordenacao.py', 'merge_sort');
+  const m = { comparacoes: 0, movimentacoes: 0 };
+  const rec = (lo, hi) => {
+    if (hi - lo <= 1) return;
+    const meio = lo + ((hi - lo) >> 1);
+    P(K.merge, 'meio = len(a) // 2', 'Divide o trecho das posições ' + (lo + 1) + ' a ' + hi + ' em duas metades.', { faixa: [lo, hi] });
+    rec(lo, meio); rec(meio, hi);
+    const e = v.slice(lo, meio), d = v.slice(meio, hi), r = []; let i = 0, j = 0;
+    while (i < e.length && j < d.length) {
+      m.comparacoes++; const le = cmpChave(chave(e[i]), chave(d[j])) <= 0;
+      P(K.merge, 'if chave(esq[i]) <= chave(dir[j])', 'Compara ' + e[i].id + ' com ' + d[j].id + ': ' + (le ? e[i].id : d[j].id) + ' vai primeiro para a saída.', { faixa: [lo, hi], cmp: [lo + i, meio + j] });
+      r.push(le ? e[i++] : d[j++]); m.movimentacoes++;
+    }
+    while (i < e.length) { r.push(e[i++]); m.movimentacoes++; }
+    while (j < d.length) { r.push(d[j++]); m.movimentacoes++; }
+    for (let t = 0; t < r.length; t++) v[lo + t] = r[t];
+    P(K.merge, 'saida += esq[i:] + dir[j:]', 'Junta o que sobrou. O trecho das posições ' + (lo + 1) + ' a ' + hi + ' agora está em ordem.', { faixa: [lo, hi], swap: [lo, hi - 1], snap: ids(v) });
+  };
+  rec(0, v.length);
+  P(K.merge, 'return m', 'Ordenação concluída: ' + m.comparacoes + ' comparações e ' + m.movimentacoes + ' movimentações.', { snap: ids(v) });
+  return m;
+}
+function quickSort(v, chave) {
+  T('algoritmos/ordenacao.py', 'quick_sort');
+  const m = { comparacoes: 0, movimentacoes: 0 };
+  const maior = (a, b) => { m.comparacoes++; return cmpChave(chave(a), chave(b)) > 0; };
+  const troca = (i, j) => { if (i !== j) { const t = v[i]; v[i] = v[j]; v[j] = t; m.movimentacoes += 2; } };
+  const rec = (lo, hi) => {
+    if (lo >= hi) return;
+    const mid = (lo + hi) >> 1;
+    if (maior(v[lo], v[mid])) troca(lo, mid);
+    if (maior(v[lo], v[hi])) troca(lo, hi);
+    if (maior(v[mid], v[hi])) troca(mid, hi);
+    troca(mid, hi);
+    const piv = v[hi]; let i = lo;
+    P(K.quick, 'pivo = mediana_de_tres', 'No trecho das posições ' + (lo + 1) + ' a ' + (hi + 1) + ', o pivô escolhido é ' + piv.id + ' (a mediana entre o primeiro, o do meio e o último).', { faixa: [lo, hi + 1], pivo: hi, snap: ids(v) });
+    for (let j = lo; j < hi; j++) {
+      const menor = !maior(v[j], piv) && v[j] !== piv;
+      P(K.quick, 'if chave(vetor[j]) < chave(pivo)', 'Compara ' + v[j].id + ' com o pivô: ' + (menor ? 'é menor, fica do lado esquerdo.' : 'não é menor, fica do lado direito.'), { faixa: [lo, hi + 1], pivo: hi, cmp: [j, hi] });
+      if (menor) { if (i !== j) { troca(i, j); P(K.quick, 'trocar(vetor, i, j, m); i += 1', 'Leva ' + v[i].id + ' para o lado dos menores.', { faixa: [lo, hi + 1], pivo: hi, swap: [i, j], snap: ids(v) }); } i++; }
+    }
+    troca(i, hi);
+    P(K.quick, 'trocar(vetor, i, hi, m)', 'O pivô ' + piv.id + ' vai para a posição ' + (i + 1) + ', que é o lugar definitivo dele.', { faixa: [lo, hi + 1], pivo: i, snap: ids(v) });
+    rec(lo, i - 1); rec(i + 1, hi);
+  };
+  rec(0, v.length - 1);
+  P(K.quick, 'return m', 'Ordenação concluída: ' + m.comparacoes + ' comparações e ' + m.movimentacoes + ' movimentações.', { snap: ids(v) });
+  return m;
+}
+function primeiraInversao(v, chave) {
+  T('algoritmos/ordenacao.py', 'primeira_inversao');
+  P(K.inv, 'for i in range(len(vetor) - 1)', 'Agora a auditoria confere o resultado, par por par, pela regra completa: zona, seção e horário.', { snap: ids(v) });
+  for (let i = 0; i + 1 < v.length; i++) {
+    const inv = cmpChave(chave(v[i]), chave(v[i + 1])) > 0;
+    P(K.inv, 'if chave(vetor[i]) > chave(vetor[i + 1])', 'Posições ' + (i + 1) + ' e ' + (i + 2) + ': ' + (inv ? 'fora de ordem.' : 'em ordem.'), inv ? { bad: [i, i + 1] } : { cmp: [i, i + 1] });
+    if (inv) { P(K.inv, 'return i', 'A ordem quebra na posição ' + (i + 1) + ': ' + v[i].id + ' não poderia vir antes de ' + v[i + 1].id + '. Lote recusado.', { bad: [i, i + 1] }); return i; }
+  }
+  P(K.inv, 'return None', 'Nenhum par fora de ordem: o lote está aceito.', {});
+  return null;
+}
+const ALGS = { bubble: { nome: 'Bubble Sort', f: bubbleSort }, merge: { nome: 'Merge Sort', f: mergeSort }, quick: { nome: 'Quick Sort', f: quickSort } };
+const CRITERIOS = {
+  horario: { nome: 'Por horário', f: r => [r.hora] },
+  zona: { nome: 'Por zona', f: r => [r.zona] },
+  zonasecao: { nome: 'Por zona e seção', f: r => [r.zona, r.secao] },
+  completo: { nome: 'Por zona, seção e horário', f: r => [r.zona, r.secao, r.hora, r.id] },
+};
+const LOTE = [
+  ['VR-9873', '04', '010', '404', '17:56:10', 'CONFERIDO'], ['VR-4051', '01', '007', '101', '17:13:46', 'CONFERIDO'],
+  ['VR-0118', '02', '009', '404', '17:54:09', 'PENDENTE'], ['VR-2471', '03', '010', '404', '18:04:56', 'CONFERIDO'],
+  ['VR-6903', '03', '009', '404', '17:22:38', 'CONFERIDO'], ['VR-3831', '03', '017', '404', '17:17:10', 'PENDENTE'],
+  ['VR-1661', '05', '018', '303', '17:33:54', 'PENDENTE'], ['VR-1376', '01', '015', '404', '17:54:21', 'DIVERGENTE'],
+  ['VR-8033', '04', '017', '101', '17:28:27', 'DIVERGENTE'], ['VR-8282', '05', '004', '202', '17:17:10', 'PENDENTE'],
+  ['VR-5495', '04', '010', '404', '17:48:38', 'CONFERIDO'], ['VR-5040', '04', '002', '101', '18:09:13', 'PENDENTE'],
+].map(a => ({ id: a[0], zona: a[1], secao: a[2], opcao: a[3], hora: a[4], status: a[5] }));
+
+/* ===== Fase 2: triagem ===== */
+const EVIDENCIAS = [
+  { c: 'E1', st: 'CONFERIDA', lacre: 3 }, { c: 'E2', st: 'CONFERIDA', lacre: 1 }, { c: 'E3', st: 'DIVERGENTE', lacre: 0 },
+  { c: 'E4', st: 'CONFERIDA', lacre: 2 }, { c: 'E5', st: 'DIVERGENTE', lacre: 0 }, { c: 'E6', st: 'CONFERIDA', lacre: 4 },
+];
+const CAP_PILHA = 2;
+const snapTri = (s, mao) => ({ fila: s.fila.itens().map(e => e.c), pilha: s.pilha.itens().map(e => e.c), lista: s.lista.itens().map(e => e.c), desc: s.descarte.itens().map(e => e.c), mao: mao || null });
+function podeCustodiar(lista, e) {
+  T('jogo/regras_triagem.py', 'pode_custodiar');
+  if (e.st !== 'CONFERIDA') { const msg = e.c + ' não pode entrar na custódia: está DIVERGENTE.'; P(K.cust, 'if evidencia.status != "CONFERIDA"', e.c + ' está conferida? Não, está divergente.', { foco: e.c }); P(K.cust, 'está DIVERGENTE."', 'Regra violada: jogada recusada.', { foco: e.c }); return [false, msg]; }
+  P(K.cust, 'if evidencia.status != "CONFERIDA"', e.c + ' está conferida? Sim.', { foco: e.c });
+  if (!lista.vazia()) {
+    const u = lista.fim();
+    P(K.cust, 'ultimo = lista.fim()', 'Olha o último da lista de custódia: ' + u.c + ', lacre ' + u.lacre + '.', { foco: e.c, foco2: u.c });
+    if (e.lacre <= u.lacre) { P(K.cust, 'if evidencia.ordem_custodia <= ultimo.ordem_custodia', 'O lacre ' + e.lacre + ' de ' + e.c + ' é maior que ' + u.lacre + '? Não.', { foco: e.c, foco2: u.c }); P(K.cust, 'a lista só aceita lacre crescente."', 'Regra violada: jogada recusada.', { foco: e.c });
+      return [false, e.c + ' (lacre ' + e.lacre + ') não pode entrar depois de ' + u.c + ' (lacre ' + u.lacre + '): a lista só aceita lacre crescente.']; }
+    P(K.cust, 'if evidencia.ordem_custodia <= ultimo.ordem_custodia', 'O lacre ' + e.lacre + ' de ' + e.c + ' é maior que ' + u.lacre + '? Sim.', { foco: e.c, foco2: u.c });
+  } else P(K.cust, 'if not lista.esta_vazia()', 'A lista de custódia está vazia: qualquer conferida pode ser a primeira.', { foco: e.c });
+  P(K.cust, 'return True, ""', 'Regra cumprida: ' + e.c + ' pode entrar.', { foco: e.c });
+  return [true, ''];
+}
+function podeReter(pilha, e) {
+  T('jogo/regras_triagem.py', 'pode_reter');
+  const cheia = pilha.n >= CAP_PILHA;
+  P(K.reter, 'if len(pilha) >= CAPACIDADE_RETENCAO', 'A pilha tem ' + pilha.n + ' de ' + CAP_PILHA + ' lugares ocupados. ' + (cheia ? 'Está cheia.' : 'Tem lugar.'), { foco: e.c });
+  if (cheia) { P(K.reter, 'return False', 'Regra violada: jogada recusada.', { foco: e.c }); return [false, 'A pilha de retenção está cheia (' + CAP_PILHA + ' lugares).']; }
+  P(K.reter, 'return True, ""', 'Regra cumprida: ' + e.c + ' pode ser retida.', { foco: e.c });
+  return [true, ''];
+}
+function podeDescartar(e) {
+  T('jogo/regras_triagem.py', 'pode_descartar');
+  const div = e.st === 'DIVERGENTE';
+  P(K.desc, 'if evidencia.status != "DIVERGENTE"', e.c + ' está divergente? ' + (div ? 'Sim.' : 'Não, está conferida.'), { foco: e.c });
+  if (!div) { P(K.desc, 'return False', 'Regra violada: jogada recusada.', { foco: e.c }); return [false, e.c + ' não pode ser descartada: está CONFERIDA.']; }
+  P(K.desc, 'return True, ""', 'Regra cumprida: ' + e.c + ' pode ser descartada.', { foco: e.c });
+  return [true, ''];
+}
+function novaTriagem() { const s = { fila: new Fila(), pilha: new Pilha(), lista: new ListaDupla(), descarte: new ListaDupla() }; EVIDENCIAS.forEach(e => s.fila.enqueue(e)); return s; }
+function sairDaFila(s, e) { s.fila.dequeue(); P(K.deq, 'self._frente = self._frente.proximo', e.c + ' sai da frente da fila. Quem vinha atrás passa a ser a frente.', { snap: snapTri(s, e.c), foco: e.c }); }
+function entrarNaLista(s, lista, e, nome) { const vazia = lista.vazia(); lista.inserirFim(e); P(K.insfim, vazia ? 'self._inicio = no' : 'self._fim.proximo = no', e.c + (vazia ? ' é o primeiro nó ' : ' é ligada depois do último nó ') + nome + '.', { snap: snapTri(s), foco: e.c }); }
+function jogarTriagem(s, tipo) {
+  if (tipo === 'recuperar') {
+    if (s.pilha.vazia()) { P(K.topo, 'if self._topo is None', 'A pilha de retenção está vazia: não há o que recuperar.', { snap: snapTri(s) }); return [false, 'A pilha de retenção está vazia: não há o que recuperar.']; }
+    const e = s.pilha.topo(); P(K.topo, 'return self._topo.valor', 'Olha o topo da pilha: ' + e.c + '.', { snap: snapTri(s), foco: e.c });
+    const [ok, msg] = podeCustodiar(s.lista, e); if (!ok) return [false, msg];
+    s.pilha.pop(); P(K.pop, 'self._topo = self._topo.proximo', e.c + ' sai do topo. O item de baixo passa a ser o topo.', { snap: snapTri(s, e.c), foco: e.c });
+    entrarNaLista(s, s.lista, e, 'da lista de custódia'); return [true, e.c + ' saiu do topo da pilha e entrou no fim da lista de custódia.'];
+  }
+  if (s.fila.vazia()) { P(K.frente, 'if self._frente is None', 'A fila de entrada está vazia.', { snap: snapTri(s) }); return [false, 'A fila de entrada está vazia.']; }
+  const e = s.fila.frente(); P(K.frente, 'return self._frente.valor', 'Olha quem está na frente da fila: ' + e.c + '. Só olha, não tira.', { snap: snapTri(s), foco: e.c });
+  if (tipo === 'consultar') return [true, 'Na frente da fila está ' + e.c + ': ' + e.st + (e.lacre ? ', lacre ' + e.lacre : '') + '.'];
+  if (tipo === 'aceitar') { const [ok, msg] = podeCustodiar(s.lista, e); if (!ok) return [false, msg]; sairDaFila(s, e); entrarNaLista(s, s.lista, e, 'da lista de custódia'); return [true, e.c + ' saiu da frente da fila e entrou no fim da lista de custódia.']; }
+  if (tipo === 'reter') { const [ok, msg] = podeReter(s.pilha, e); if (!ok) return [false, msg]; sairDaFila(s, e); s.pilha.push(e); P(K.push, 'self._topo = _No(item, proximo=self._topo)', e.c + ' vira o novo topo da pilha de retenção.', { snap: snapTri(s), foco: e.c }); return [true, e.c + ' saiu da fila e foi para o topo da pilha de retenção.']; }
+  if (tipo === 'descartar') { const [ok, msg] = podeDescartar(e); if (!ok) return [false, msg]; sairDaFila(s, e); entrarNaLista(s, s.descarte, e, 'do descarte'); return [true, e.c + ' foi descartada.']; }
+  return [false, 'Ação desconhecida.'];
+}
+function triagemVenceu(s) { return s.fila.vazia() && s.pilha.vazia() && s.lista.n === EVIDENCIAS.filter(e => e.st === 'CONFERIDA').length; }
+function triagemSemSaida(s) {
+  if (triagemVenceu(s)) return false;
+  const u = s.lista.f ? s.lista.f.v : null, cabe = e => e.st === 'CONFERIDA' && (!u || e.lacre > u.lacre);
+  if (s.pilha.t && cabe(s.pilha.t.v)) return false;
+  if (s.fila.f) { const e = s.fila.f.v; if (cabe(e) || e.st === 'DIVERGENTE' || s.pilha.n < CAP_PILHA) return false; }
+  return true;
+}
+
+/* ===== Fase 3: mapa, estado e buscas ===== */
+const LOCAIS = {
+  A: { nome: 'Central', sub: 'início', x: 78, y: 165 }, B: { nome: 'Arquivo Norte', sub: 'guarda a pista SEQ', pista: 'SEQ', x: 236, y: 60 },
+  C: { nome: 'Arquivo Sul', sub: 'sem pista', x: 236, y: 270 }, D: { nome: 'Unidade Leste', sub: 'guarda a pista AUT', pista: 'AUT', x: 398, y: 60 },
+  E: { nome: 'Unidade Oeste', sub: 'entrada exige SEQ', x: 398, y: 270 }, F: { nome: 'Validação', sub: 'destino, exige AUT', x: 560, y: 270 },
+  G: { nome: 'Conferência', sub: 'posto neutro', x: 236, y: 165 }, H: { nome: 'Lacres', sub: 'depósito', x: 560, y: 60 }, I: { nome: 'Cópias', sub: 'sala de cópias', x: 560, y: 165 },
+};
+const ARESTAS = [['A', 'B'], ['A', 'C'], ['B', 'D'], ['B', 'G'], ['C', 'G'], ['G', 'D'], ['D', 'H'], ['H', 'I'], ['C', 'E', 'SEQ'], ['D', 'E', 'SEQ'], ['E', 'F', 'AUT'], ['I', 'F', 'AUT']];
+const ADJ = {};
+ARESTAS.forEach(([u, v, p]) => { (ADJ[u] = ADJ[u] || []).push({ d: v, porta: p || null }); (ADJ[v] = ADJ[v] || []).push({ d: u, porta: p || null }); });
+Object.keys(ADJ).forEach(k => ADJ[k].sort((a, b) => a.d < b.d ? -1 : 1));
+const INICIO = 'A', DESTINO = 'F';
+function vizinhos(u) { T('modelo/grafo.py', 'Grafo.vizinhos'); return ADJ[u]; }
+function novoEstado(energia) { return { pos: INICIO, pistas: [], energia }; }
+function chave(e) { T('modelo/estado.py', 'Estado.chave'); return e.pos + '|' + e.pistas.join(',') + '|' + e.pistas.join(',') + '|' + String(e.energia).padStart(2, '0'); }
+function chaveLegivel(e) { const p = e.pistas.map(x => '"' + x + '"').join(', '); const t = e.pistas.length === 1 ? '(' + p + ',)' : '(' + p + ')'; return '("' + e.pos + '", ' + t + ', ' + t + ', ' + e.energia + ')'; }
+const rot = e => e.pos + (e.pistas.length ? '+' + e.pistas.join('+') : '') + ' e' + e.energia;
+function acoesValidas(e) { T('jogo/regras_mapa.py', 'acoes_validas'); if (e.energia < 1) return []; return vizinhos(e.pos).filter(a => !a.porta || e.pistas.includes(a.porta)).map(a => a.d); }
+function aplicar(e, destino) {
+  T('jogo/regras_mapa.py', 'aplicar');
+  const pistas = e.pistas.slice(); const p = LOCAIS[destino].pista;
+  if (p && !pistas.includes(p)) { pistas.push(p); pistas.sort(); }
+  return { pos: destino, pistas, energia: e.energia - 1 };
+}
+function caminhoDe(pais, k, estados) { const c = []; while (k) { c.push(estados[k].pos); k = pais[k]; } return c.reverse(); }
+function bfs(energia) {
+  T('algoritmos/busca.py', 'bfs');
+  const ini = novoEstado(energia), vis = new AVL(), fila = new Fila(), pais = {}, est = {}, ordem = [];
+  const k0 = chave(ini); vis.inserir(k0); pais[k0] = null; est[k0] = ini; fila.enqueue(ini);
+  const fr = () => fila.itens().map(rot);
+  P(K.bfs, 'fila.enqueue(inicial)', 'O solver começa colocando o estado inicial na fila: ' + rot(ini) + '.', { sv: { fr: fr(), tipo: 'Fila' } });
+  let exp = 0, rep = 0, maxF = 1;
+  const fim = (cam) => ({ alg: 'BFS', energia, caminho: cam, expandidos: exp, repetidos: rep, maxFronteira: maxF, ordem, alturaAVL: vis.altura(), rot: vis.rot });
+  while (!fila.vazia()) {
+    const e = fila.dequeue(), k = chave(e); exp++; ordem.push(e);
+    P(K.bfs, 'estado = fila.dequeue()', 'Tira da frente da fila o estado que espera há mais tempo: ' + rot(e) + '.', { sv: { exp: e.pos, fr: fr(), tipo: 'Fila', n: exp } });
+    if (e.pos === DESTINO) { const cam = caminhoDe(pais, k, est); P(K.bfs, 'return reconstruir(estado)', 'É o destino. Refaz o caminho seguindo os pais: ' + cam.join(' → ') + '.', { sv: { exp: e.pos, fr: fr(), tipo: 'Fila', cam } }); return fim(cam); }
+    for (const d of acoesValidas(e)) {
+      const n = aplicar(e, d), kn = chave(n);
+      if (vis.inserir(kn)) { pais[kn] = k; est[kn] = n; fila.enqueue(n); if (fila.n > maxF) maxF = fila.n;
+        P(K.bfs, 'fila.enqueue(prox)', 'O vizinho ' + rot(n) + ' é um estado novo: entra no fim da fila.', { sv: { exp: e.pos, alvo: d, fr: fr(), tipo: 'Fila' } }); }
+      else { rep++; P(K.bfs, 'if visitados.inserir(prox.chave())', 'O vizinho ' + rot(n) + ' já foi visto: a AVL recusa e ele é ignorado.', { sv: { exp: e.pos, alvo: d, dup: true, fr: fr(), tipo: 'Fila' } }); }
+    }
+  }
+  P(K.bfs, 'return None', 'A fila esvaziou sem chegar ao destino: não existe caminho com essa energia.', { sv: { fr: [], tipo: 'Fila' } });
+  return fim(null);
+}
+function dfs(energia) {
+  T('algoritmos/busca.py', 'dfs_recursiva');
+  const ini = novoEstado(energia), vis = new AVL(), pais = {}, est = {}, ordem = [], pilha = [];
+  let exp = 0, rep = 0, maxP = 0;
+  const fr = () => pilha.slice().reverse();
+  const rec = (e, k, prof) => {
+    exp++; ordem.push(e); if (prof > maxP) maxP = prof; pilha.push(rot(e));
+    const chegou = e.pos === DESTINO;
+    P(K.dfs, 'if eh_objetivo(estado)', 'Entra em ' + rot(e) + ', profundidade ' + prof + '. É o destino? ' + (chegou ? 'Sim.' : 'Não.'), { sv: { exp: e.pos, fr: fr(), tipo: 'Pilha de chamadas', n: exp } });
+    if (chegou) { const cam = caminhoDe(pais, k, est); P(K.dfs, 'return [estado]', 'Chegou. O caminho é a própria pilha de chamadas: ' + cam.join(' → ') + '.', { sv: { exp: e.pos, fr: fr(), tipo: 'Pilha de chamadas', cam } }); return k; }
+    for (const d of acoesValidas(e)) {
+      const n = aplicar(e, d), kn = chave(n);
+      if (vis.inserir(kn)) { pais[kn] = k; est[kn] = n;
+        P(K.dfs, 'resto = _dfs(prox)', 'O vizinho ' + rot(n) + ' é novo: mergulha nele antes de olhar os outros.', { sv: { exp: e.pos, alvo: d, fr: fr(), tipo: 'Pilha de chamadas' } });
+        const r = rec(n, kn, prof + 1); if (r) return r; }
+      else { rep++; P(K.dfs, 'if visitados.inserir(prox.chave())', 'O vizinho ' + rot(n) + ' já foi visto: pula.', { sv: { exp: e.pos, alvo: d, dup: true, fr: fr(), tipo: 'Pilha de chamadas' } }); }
+    }
+    P(K.dfs, 'return None', 'Nenhum vizinho novo a partir de ' + rot(e) + ': volta um passo.', { sv: { exp: e.pos, fr: fr(), tipo: 'Pilha de chamadas' } });
+    pilha.pop(); return null;
+  };
+  const k0 = chave(ini); vis.inserir(k0); pais[k0] = null; est[k0] = ini;
+  const f = rec(ini, k0, 1);
+  return { alg: 'DFS', energia, caminho: f ? caminhoDe(pais, f, est) : null, expandidos: exp, repetidos: rep, maxFronteira: maxP, ordem, alturaAVL: vis.altura(), rot: vis.rot };
+}
+/* ===== Trechos de referência em Python (escritos para o protótipo) ===== */
+const COD = {
+'algoritmos/ordenacao.py|bubble_sort': `def bubble_sort(vetor, chave):
+    m = Metricas()
+    for fim in range(len(vetor) - 1, 0, -1):
+        trocou = False
+        for i in range(fim):
+            m.comparacoes += 1
+            if chave(vetor[i]) > chave(vetor[i + 1]):
+                vetor[i], vetor[i + 1] = vetor[i + 1], vetor[i]
+                m.movimentacoes += 2
+                trocou = True
+        if not trocou:      # passada sem troca: já está em ordem
+            break
+    return m`,
+'algoritmos/ordenacao.py|merge_sort': `def merge_sort(vetor, chave):
+    m = Metricas()
+    def ordenar(a):
+        if len(a) <= 1:                 # caso-base
+            return a
+        meio = len(a) // 2
+        esq, dir = ordenar(a[:meio]), ordenar(a[meio:])
+        saida, i, j = [], 0, 0
+        while i < len(esq) and j < len(dir):
+            m.comparacoes += 1
+            if chave(esq[i]) <= chave(dir[j]):   # <= mantém a estabilidade
+                saida.append(esq[i]); i += 1
+            else:
+                saida.append(dir[j]); j += 1
+            m.movimentacoes += 1
+        saida += esq[i:] + dir[j:]
+        return saida
+    vetor[:] = ordenar(vetor)
+    return m`,
+'algoritmos/ordenacao.py|quick_sort': `def quick_sort(vetor, chave):
+    m = Metricas()
+    def ordenar(lo, hi):
+        if lo >= hi:                    # caso-base
+            return
+        pivo = mediana_de_tres(vetor, lo, hi, chave, m)
+        i = lo
+        for j in range(lo, hi):
+            m.comparacoes += 1
+            if chave(vetor[j]) < chave(pivo):
+                trocar(vetor, i, j, m); i += 1
+        trocar(vetor, i, hi, m)         # pivô vai para o lugar final
+        ordenar(lo, i - 1)
+        ordenar(i + 1, hi)
+    ordenar(0, len(vetor) - 1)
+    return m`,
+'algoritmos/ordenacao.py|primeira_inversao': `def primeira_inversao(vetor, chave):
+    for i in range(len(vetor) - 1):
+        if chave(vetor[i]) > chave(vetor[i + 1]):
+            return i        # posição onde a ordem quebra
+    return None             # está em ordem`,
+'estruturas/fila.py|Fila.enqueue': `def enqueue(self, item):
+    no = _No(item)
+    if self._fim is None:       # fila vazia
+        self._frente = no
+    else:
+        self._fim.proximo = no
+    self._fim = no
+    self._tamanho += 1`,
+'estruturas/fila.py|Fila.dequeue': `def dequeue(self):
+    if self._frente is None:
+        raise EstruturaVaziaError("fila vazia")
+    valor = self._frente.valor
+    self._frente = self._frente.proximo
+    if self._frente is None:    # saiu o último
+        self._fim = None
+    self._tamanho -= 1
+    return valor`,
+'estruturas/fila.py|Fila.frente': `def frente(self):
+    if self._frente is None:
+        raise EstruturaVaziaError("fila vazia")
+    return self._frente.valor   # olha sem remover`,
+'estruturas/pilha.py|Pilha.push': `def push(self, item):
+    self._topo = _No(item, proximo=self._topo)
+    self._tamanho += 1`,
+'estruturas/pilha.py|Pilha.pop': `def pop(self):
+    if self._topo is None:
+        raise EstruturaVaziaError("pilha vazia")
+    valor = self._topo.valor
+    self._topo = self._topo.proximo
+    self._tamanho -= 1
+    return valor`,
+'estruturas/pilha.py|Pilha.topo': `def topo(self):
+    if self._topo is None:
+        raise EstruturaVaziaError("pilha vazia")
+    return self._topo.valor     # olha sem remover`,
+'estruturas/lista_ligada.py|ListaDupla.inserir_fim': `def inserir_fim(self, item):
+    no = _No(item, anterior=self._fim)
+    if self._fim is None:       # lista vazia
+        self._inicio = no
+    else:
+        self._fim.proximo = no
+    self._fim = no
+    self._tamanho += 1`,
+'estruturas/lista_ligada.py|ListaDupla.fim': `def fim(self):
+    if self._fim is None:
+        raise EstruturaVaziaError("lista vazia")
+    return self._fim.valor`,
+'estruturas/avl.py|ArvoreAVL.inserir': `def _inserir(self, no, chave):
+    if no is None:
+        return _No(chave)
+    if chave < no.chave:
+        no.esq = self._inserir(no.esq, chave)
+    elif chave > no.chave:
+        no.dir = self._inserir(no.dir, chave)
+    else:
+        self._duplicada = True      # chave já existe
+        return no
+    no.altura = 1 + max(alt(no.esq), alt(no.dir))
+    fb = alt(no.esq) - alt(no.dir)
+    if fb > 1 and chave < no.esq.chave:     # esquerda-esquerda
+        return self._rotacao_direita(no)
+    if fb < -1 and chave > no.dir.chave:    # direita-direita
+        return self._rotacao_esquerda(no)
+    if fb > 1 and chave > no.esq.chave:     # esquerda-direita
+        no.esq = self._rotacao_esquerda(no.esq)
+        return self._rotacao_direita(no)
+    if fb < -1 and chave < no.dir.chave:    # direita-esquerda
+        no.dir = self._rotacao_direita(no.dir)
+        return self._rotacao_esquerda(no)
+    return no`,
+'estruturas/avl.py|ArvoreAVL.buscar': `def buscar(self, chave):
+    no = self._raiz
+    while no is not None:
+        if chave == no.chave:
+            return True
+        no = no.esq if chave < no.chave else no.dir
+    return False`,
+'estruturas/avl.py|ArvoreAVL._rotacao_direita': `def _rotacao_direita(self, y):
+    x = y.esq
+    y.esq = x.dir
+    x.dir = y
+    y.altura = 1 + max(alt(y.esq), alt(y.dir))
+    x.altura = 1 + max(alt(x.esq), alt(x.dir))
+    return x            # x sobe, y desce para a direita`,
+'estruturas/avl.py|ArvoreAVL._rotacao_esquerda': `def _rotacao_esquerda(self, x):
+    y = x.dir
+    x.dir = y.esq
+    y.esq = x
+    x.altura = 1 + max(alt(x.esq), alt(x.dir))
+    y.altura = 1 + max(alt(y.esq), alt(y.dir))
+    return y            # y sobe, x desce para a esquerda`,
+'jogo/regras_triagem.py|pode_custodiar': `def pode_custodiar(lista, evidencia):
+    if evidencia.status != "CONFERIDA":
+        return False, f"{evidencia.codigo} está DIVERGENTE."
+    if not lista.esta_vazia():
+        ultimo = lista.fim()
+        if evidencia.ordem_custodia <= ultimo.ordem_custodia:
+            return False, "a lista só aceita lacre crescente."
+    return True, ""`,
+'jogo/regras_triagem.py|pode_reter': `def pode_reter(pilha, evidencia):
+    if len(pilha) >= CAPACIDADE_RETENCAO:
+        return False, "a pilha de retenção está cheia."
+    return True, ""`,
+'jogo/regras_triagem.py|pode_descartar': `def pode_descartar(evidencia):
+    if evidencia.status != "DIVERGENTE":
+        return False, f"{evidencia.codigo} está CONFERIDA."
+    return True, ""`,
+'modelo/grafo.py|Grafo.vizinhos': `def vizinhos(self, vertice):
+    # lista de adjacência: cada vértice guarda suas arestas
+    return self._adjacencia[vertice]`,
+'modelo/estado.py|Estado.chave': `def chave(self):
+    return (self.posicao,
+            tuple(sorted(self.pistas)),
+            tuple(sorted(self.portas)),
+            self.energia)`,
+'jogo/regras_mapa.py|acoes_validas': `def acoes_validas(estado, grafo):
+    if estado.energia < 1:
+        return []
+    acoes = []
+    for aresta in grafo.vizinhos(estado.posicao):
+        if aresta.porta is None or aresta.porta in estado.pistas:
+            acoes.append(Acao(destino=aresta.destino))
+    return acoes`,
+'jogo/regras_mapa.py|aplicar': `def aplicar(estado, acao, grafo):
+    aresta = grafo.aresta(estado.posicao, acao.destino)
+    pistas = estado.pistas | grafo.pista_em(acao.destino)
+    return Estado(posicao=acao.destino,
+                  pistas=pistas,
+                  portas=grafo.portas_abertas(pistas),
+                  energia=estado.energia - aresta.custo)`,
+'jogo/regras_mapa.py|explicar_bloqueio': `def explicar_bloqueio(estado, destino, grafo):
+    aresta = grafo.aresta(estado.posicao, destino)
+    if aresta is None:
+        return "não existe passagem direta."
+    if estado.energia < aresta.custo:
+        return "energia insuficiente."
+    if aresta.porta and aresta.porta not in estado.pistas:
+        return f"a passagem exige a pista {aresta.porta}."
+    return ""`,
+'algoritmos/busca.py|bfs': `def bfs(inicial, eh_objetivo, sucessores, visitados):
+    fila = Fila()
+    fila.enqueue(inicial)
+    visitados.inserir(inicial.chave())
+    while not fila.esta_vazia():
+        estado = fila.dequeue()             # o mais antigo sai primeiro
+        if eh_objetivo(estado):
+            return reconstruir(estado)
+        for prox in sucessores(estado):
+            if visitados.inserir(prox.chave()):   # False = já visto
+                pai[prox.chave()] = estado.chave()
+                fila.enqueue(prox)
+    return None`,
+'algoritmos/busca.py|dfs_recursiva': `def _dfs(estado):
+    if eh_objetivo(estado):                 # caso-base: chegou
+        return [estado]
+    for prox in sucessores(estado):
+        if visitados.inserir(prox.chave()): # False = já visto
+            resto = _dfs(prox)              # chamada recursiva
+            if resto is not None:
+                return [estado] + resto     # retorno: achou
+    return None                             # caso-base: sem saída`,
+};
+const NOTA = {
+'algoritmos/ordenacao.py|bubble_sort': 'ordena comparando vizinhos', 'algoritmos/ordenacao.py|merge_sort': 'divide ao meio, ordena e intercala', 'algoritmos/ordenacao.py|quick_sort': 'separa em torno de um pivô',
+'algoritmos/ordenacao.py|primeira_inversao': 'confere se o lote está na ordem da auditoria',
+'estruturas/fila.py|Fila.enqueue': 'coloca no fim da fila', 'estruturas/fila.py|Fila.dequeue': 'tira da frente da fila', 'estruturas/fila.py|Fila.frente': 'olha a frente sem tirar',
+'estruturas/pilha.py|Pilha.push': 'coloca no topo', 'estruturas/pilha.py|Pilha.pop': 'tira do topo', 'estruturas/pilha.py|Pilha.topo': 'olha o topo sem tirar',
+'estruturas/lista_ligada.py|ListaDupla.inserir_fim': 'liga um nó novo no fim', 'estruturas/lista_ligada.py|ListaDupla.fim': 'lê o último item',
+'estruturas/avl.py|ArvoreAVL.inserir': 'insere a chave e rebalanceia', 'estruturas/avl.py|ArvoreAVL.buscar': 'procura a chave descendo a árvore',
+'estruturas/avl.py|ArvoreAVL._rotacao_direita': 'gira para a direita', 'estruturas/avl.py|ArvoreAVL._rotacao_esquerda': 'gira para a esquerda',
+'jogo/regras_triagem.py|pode_custodiar': 'regra: conferida e lacre crescente', 'jogo/regras_triagem.py|pode_reter': 'regra: pilha tem lugar?', 'jogo/regras_triagem.py|pode_descartar': 'regra: só divergente sai',
+'modelo/grafo.py|Grafo.vizinhos': 'consulta a lista de adjacência', 'modelo/estado.py|Estado.chave': 'monta a chave única do estado',
+'jogo/regras_mapa.py|acoes_validas': 'lista os movimentos permitidos', 'jogo/regras_mapa.py|aplicar': 'gera o novo estado', 'jogo/regras_mapa.py|explicar_bloqueio': 'diz por que o movimento foi recusado',
+'algoritmos/busca.py|bfs': 'busca em largura, com fila', 'algoritmos/busca.py|dfs_recursiva': 'busca em profundidade, recursiva',
+};
+
+/* ===== Estado do protótipo ===== */
+const FASES = ['Arquivo', 'Triagem', 'Mapa', 'Cofre', 'Auditoria'];
+const ENERGIA = 6;
+const VELS = { lento: 650, normal: 260, rapido: 80 };
+const S = { rota: 'inicio', selos: [false, false, false, false, false], painel: null, chamadas: [], cod: null, passos: [], pi: 0, tocando: false, vel: 'normal', timer: null };
+const REG = {}; LOTE.forEach(r => REG[r.id] = r);
+const EV = {}; EVIDENCIAS.forEach(e => EV[e.c] = e);
+const ORDEM_FINAL = {}; (function () { const v = LOTE.slice(); v.sort((a, b) => cmpChave(CRITERIOS.completo.f(a), CRITERIOS.completo.f(b))); v.forEach((r, i) => ORDEM_FINAL[r.id] = i + 1); })();
+function resetF1() { S.f1 = { lote: LOTE.slice(), crit: (S.f1 && S.f1.crit) || 'zona', alg: (S.f1 && S.f1.alg) || 'bubble', res: null, runs: (S.f1 && S.f1.runs) || [] }; }
+function resetF2() { S.f2 = { st: novaTriagem(), hist: new Pilha(), msg: null, ok: true }; }
+function resetF3() { const e = novoEstado(ENERGIA); S.f3 = { e, hist: new Pilha(), caminho: ['A'], vistos: new AVL(), msg: null, tipo: 'info', solver: null }; S.f3.vistos.inserir(chave(e)); }
+function resetF4() { S.f4 = { i: 0, acertos: 0, ultimo: null, avl: new AVL(), cofre: new AVL(), log: [], val: '40' }; S.f4.avl.trace = true; }
+resetF1(); resetF2(); resetF3(); resetF4(); S.f5 = { rel: null }; rastro();
+
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function linhaDe(p) { const ls = (COD[p.k] || '').split('\n'); if (p.ult) { for (let i = ls.length - 1; i >= 0; i--) if (ls[i].includes(p.marca)) return i; return -1; } return ls.findIndex(l => l.includes(p.marca)); }
+function comecar() { rastro(); PASSOS = []; GRAVA = true; }
+function terminar() { GRAVA = false; const p = PASSOS; PASSOS = []; return p; }
+function painel(simples, tec, passos) {
+  S.painel = { simples, tec }; S.chamadas = rastro(); S.cod = null;
+  S.passos = passos || []; S.pi = 0; parar();
+  if (S.passos.length > 1) { S.tocando = true; agendar(); }
+}
+/* reprodução dos passos */
+const fim = () => S.pi >= S.passos.length - 1;
+const temSelo = i => (fim() ? S.selos : (S.selosAntes || S.selos))[i];
+const passo = () => S.passos[S.pi] || null;
+const vis = () => (passo() ? passo().vis : {});
+function snap() { for (let i = Math.min(S.pi, S.passos.length - 1); i >= 0; i--) if (S.passos[i].vis.snap !== undefined) return S.passos[i].vis.snap; return undefined; }
+function atraso() { const base = VELS[S.vel]; return S.vel === 'lento' ? base : Math.max(40, Math.min(base, 14000 / Math.max(1, S.passos.length))); }
+function parar() { if (S.timer) clearTimeout(S.timer); S.timer = null; S.tocando = false; }
+function agendar() { if (S.timer) clearTimeout(S.timer); S.timer = setTimeout(() => { if (!S.tocando) return; if (fim()) { parar(); desenhar(); return; } S.pi++; S.cod = null; if (fim()) parar(); else agendar(); desenhar(); }, atraso()); }
+
+/* ===== Painéis de entrada de cada tela ===== */
+const INTRO = {
+  inicio: () => painel([
+    ['Como usar esta tela', 'À esquerda fica o jogo. Depois de cada jogada, estas duas colunas mostram o que aconteceu, passo a passo.'],
+    ['Duas formas de ler', 'Esta coluna conta cada passo em linguagem comum. A coluna ao lado mostra o código e acende a linha que está sendo executada naquele passo.'],
+    ['Controle o ritmo', 'Use Pausar, Anterior e Próximo para ir no seu tempo, ou Ir para o fim para pular a animação.']],
+    { conceito: 'Visão geral', chips: ['5 fases', 'modo manual', 'solver'], custo: null, extra: [], foco: K.bubble }),
+  'fase-1': () => painel([
+    ['O que esta fase pede', 'Deixar os 12 registros em ordem de zona, depois seção, depois horário. Você escolhe por quais colunas ordenar e qual algoritmo usar.'],
+    ['A ideia por trás: ordenação', 'Ordenar é comparar dois itens por vez e ir trocando de lugar até ninguém estar fora de ordem. Os três algoritmos chegam ao mesmo resultado; o que muda é quantas comparações cada um gasta.'],
+    ['Como ler a tabela', 'A barra à direita de cada linha mostra a posição em que o registro deve terminar. Quando as barras formam uma escada, o lote está em ordem.']],
+    { conceito: 'Ordenação por chave composta', chips: ['vetor de registros', 'Bubble', 'Merge', 'Quick'], custo: 'Bubble O(n²) · Merge O(n log n) · Quick O(n log n) em média', extra: [], foco: K.bubble }),
+  'fase-2': () => painel([
+    ['O que esta fase pede', 'Levar todas as evidências CONFERIDAS para a lista de custódia em ordem crescente de lacre, e descartar as DIVERGENTES.'],
+    ['Fila, pilha e lista', 'Fila: quem chegou primeiro sai primeiro, como fila de banco. Pilha: o último que entrou é o primeiro a sair, como pilha de pratos. Lista ligada: itens encadeados, cada um apontando para o próximo.'],
+    ['Para que serve a pilha aqui', 'E1 chega primeiro, mas tem lacre 3. Você precisa guardá-la em algum lugar até E2 e E4 entrarem. Esse lugar é a pilha de retenção.']],
+    { conceito: 'Fila, pilha e lista ligada', chips: ['FIFO', 'LIFO', 'validadores'], custo: 'Cada jogada é O(1): só mexe nas pontas das estruturas', extra: [], foco: K.deq }),
+  'fase-3': () => painel([
+    ['O que esta fase pede', 'Sair da Central (A) e chegar à Validação (F). Cada movimento gasta 1 de energia. Passagens tracejadas só abrem com a pista certa.'],
+    ['A ideia por trás: grafo', 'Um grafo é um mapa feito de pontos e ligações. Cada local é um ponto e cada corredor é uma ligação. O jogo guarda, para cada local, a lista dos vizinhos.'],
+    ['Cuidado com o atalho', 'O caminho mais curto no desenho (A, C, E, F) passa por duas portas trancadas. Você precisa buscar as pistas antes.']],
+    { conceito: 'Grafo por lista de adjacência', chips: ['estado', 'portas e pistas', 'BFS e DFS'], custo: 'Uma jogada custa O(grau do vértice)', extra: [['Estado inicial', chaveLegivel(S.f3.e)]], foco: K.acoes }),
+  'fase-4': () => painel([
+    ['O que esta fase pede', 'Dizer se duas situações do mapa são o mesmo estado ou não.'],
+    ['O que é um estado', 'É a foto completa da situação: onde você está, quais pistas tem, quais portas abriu e quanta energia sobra. O caminho que você fez para chegar ali não entra na foto.'],
+    ['Para que serve a AVL', 'O solver anota cada foto que já viu para não investigar a mesma duas vezes. A AVL é o caderno onde ele anota: uma árvore que se mantém equilibrada, então achar uma anotação é sempre rápido.']],
+    { conceito: 'Árvore AVL e chave de estado', chips: ['busca', 'inserção', 'rotações'], custo: 'Buscar e inserir custam O(log n)', extra: [], foco: K.avlins }),
+  'fase-5': () => painel([
+    ['O que esta fase pede', 'Juntar tudo: conferir se cada etapa foi cumprida pelas regras e comparar as duas estratégias de busca.'],
+    ['BFS e DFS em uma frase', 'BFS explora em ondas: primeiro tudo a 1 passo, depois tudo a 2 passos. Por isso acha o caminho com menos movimentos. DFS vai fundo por um caminho até não dar mais, e só então volta.'],
+    ['O que olhar na tabela', 'Compare o custo do caminho e quantos estados cada busca precisou explorar.']],
+    { conceito: 'Integração e comparação de buscas', chips: ['BFS', 'DFS', 'Merge Sort no relatório'], custo: 'O espaço de busca cresce com vértices × 2^pistas × energia', extra: [], foco: K.bfs }),
+};
+function ir(rota) { S.rota = rota; rastro(); (INTRO[rota] || INTRO.inicio)(); desenhar(); try { history.replaceState(null, '', '#' + rota); } catch (e) { location.hash = rota; } window.scrollTo(0, 0); }
+
+/* ===== Fase 1 ===== */
+function f1Ordenar() {
+  const f = S.f1, v = LOTE.slice(), alg = ALGS[f.alg], crit = CRITERIOS[f.crit];
+  comecar();
+  P(K[f.alg], 'def ' + f.alg + '_sort', 'Começa com o lote embaralhado. Critério escolhido: ' + crit.nome.toLowerCase() + '.', { snap: ids(v) });
+  const m = alg.f(v, crit.f), inv = primeiraInversao(v, CRITERIOS.completo.f);
+  const ps = terminar();
+  const integro = v.length === LOTE.length && new Set(v.map(r => r.id)).size === LOTE.length;
+  f.lote = v; f.res = { m, inv, alg: alg.nome, crit: crit.nome, ok: inv === null && integro };
+  f.runs.push({ alg: alg.nome, crit: crit.nome, c: m.comparacoes, mv: m.movimentacoes, ok: f.res.ok });
+  if (f.res.ok) S.selos[0] = true;
+  const como = { bubble: 'O Bubble Sort percorreu a lista comparando cada registro com o vizinho de baixo e trocando os dois quando estavam invertidos. Repetiu isso até uma passada inteira sem troca.',
+    merge: 'O Merge Sort dividiu a lista ao meio várias vezes, até sobrar pedaços de um registro, e depois foi juntando os pedaços já em ordem.',
+    quick: 'O Quick Sort escolheu um registro de referência (o pivô), jogou os menores para um lado e os maiores para o outro, e repetiu o processo em cada lado.' }[f.alg];
+  const simples = [['Resumo da jogada', como + ' Foram ' + m.comparacoes + ' comparações e ' + m.movimentacoes + ' movimentações.']];
+  if (f.res.ok) simples.push(['Por que foi aceito', 'Você ordenou pelas três colunas da regra. O jogo percorreu a lista conferindo cada par de vizinhos e não achou nenhum fora de ordem. Também conferiu que os 12 registros continuam lá.']);
+  else { const a = v[inv], b = v[inv + 1]; simples.push(['Por que foi recusado', 'Você ordenou "' + crit.nome.toLowerCase() + '", mas a regra pede zona, depois seção, depois horário. Na posição ' + (inv + 1) + ', ' + a.id + ' (zona ' + a.zona + ', seção ' + a.secao + ', ' + a.hora + ') ficou antes de ' + b.id + ' (zona ' + b.zona + ', seção ' + b.secao + ', ' + b.hora + ').']); }
+  simples.push(['Para comparar', 'Rode os três algoritmos com o mesmo critério e veja a tabela de execuções: a lista final é a mesma, o esforço não.']);
+  painel(simples, { conceito: alg.nome + ' com chave composta', chips: ['vetor de 12 registros', crit.nome], foco: K[f.alg],
+    custo: { bubble: 'O(n²): compara quase todos os pares. Com 12 registros, até 66 comparações.', merge: 'O(n log n): cada nível de divisão custa n, e há log n níveis.', quick: 'O(n log n) em média; O(n²) no pior caso, se o pivô for sempre ruim.' }[f.alg],
+    extra: [['Chave usada', f.crit === 'completo' ? '(zona, secao, timestamp, id_registro)' : f.crit === 'zonasecao' ? '(zona, secao)' : f.crit === 'zona' ? '(zona,)' : '(timestamp,)'], ['Comparações', m.comparacoes], ['Movimentações', m.movimentacoes]] }, ps);
+}
+
+/* ===== Fase 2 ===== */
+function f2Jogar(tipo) {
+  const f = S.f2; comecar();
+  const [ok, msg] = jogarTriagem(f.st, tipo);
+  f.ok = ok; f.msg = msg;
+  if (ok && tipo !== 'consultar') { f.hist.push(tipo); P(K.push, 'self._topo = _No(item, proximo=self._topo)', 'A ação "' + tipo + '" vai para o topo do histórico, para poder ser desfeita.', { snap: snapTri(f.st) }); }
+  const ps = terminar();
+  const venceu = triagemVenceu(f.st), beco = triagemSemSaida(f.st);
+  if (venceu) { S.selos[1] = true; f.msg += ' Custódia completa: selo 2 conquistado.'; }
+  const nomes = { consultar: 'Consultar a frente da fila', aceitar: 'Aceitar na custódia', reter: 'Reter na pilha', recuperar: 'Recuperar da pilha', descartar: 'Descartar' };
+  const simples = [];
+  if (!ok) simples.push(['Jogada recusada', msg + ' Nada mudou de lugar: o jogo confere a regra antes de mexer em qualquer coisa.']);
+  else simples.push(['Resumo da jogada', msg]);
+  simples.push(['A regra por trás', { consultar: 'Consultar só olha quem está na frente da fila. Não tira ninguém de lá.', aceitar: 'A fila entrega sempre quem chegou primeiro. A lista de custódia só aceita lacre maior que o do último que entrou.',
+    reter: 'A pilha guarda evidências que chegaram cedo demais. Lembre que só dá para tirar a que está no topo.', recuperar: 'A pilha devolve a última evidência guardada. Ela só entra na lista se o lacre for maior que o do último.', descartar: 'Só evidências DIVERGENTES podem ser descartadas.' }[tipo]]);
+  if (beco) simples.push(['Beco sem saída', 'Não sobrou jogada útil. Isso acontece quando uma evidência de lacre alto entra na lista cedo demais. Use Desfazer ou reinicie a fase.']);
+  else if (!venceu) simples.push(['Dica', 'A lista precisa terminar com os lacres 1, 2, 3, 4. Quem está na frente da fila com lacre alto precisa esperar na pilha.']);
+  painel(simples, { conceito: nomes[tipo], chips: ['Fila (FIFO)', 'Pilha (LIFO)', 'Lista ligada'], custo: 'O(1): a jogada só mexe na frente da fila, no topo da pilha e no fim da lista.', foco: K.cust,
+    extra: [['Resultado do validador', ok ? 'True' : 'False'], ['Fila', f.st.fila.itens().map(e => e.c).join(', ') || 'vazia'], ['Pilha (topo primeiro)', f.st.pilha.itens().map(e => e.c).join(', ') || 'vazia'], ['Lista', f.st.lista.itens().map(e => e.c).join(' → ') || 'vazia']] }, ps);
+}
+function f2Desfazer() {
+  const f = S.f2; comecar();
+  if (f.hist.vazia()) { terminar(); f.ok = false; f.msg = 'Não há ação para desfazer.'; painel([['Nada para desfazer', 'O histórico de ações está vazio.']], { conceito: 'Desfazer com pilha', chips: ['Pilha (LIFO)'], custo: null, extra: [] }); return; }
+  P(K.pop, 'valor = self._topo.valor', 'Olha o topo do histórico: a última ação foi "' + f.hist.t.v + '".', { snap: snapTri(f.st) });
+  const desfeita = f.hist.pop(), resto = f.hist.itens().reverse();
+  P(K.pop, 'self._topo = self._topo.proximo', 'Tira essa ação do topo. Sobram ' + resto.length + ' no histórico.', {});
+  GRAVA = false; f.st = novaTriagem(); resto.forEach(t => jogarTriagem(f.st, t)); GRAVA = true;
+  P(K.pop, 'return valor', 'Volta as estruturas ao início e refaz as ' + resto.length + ' ações que sobraram. O resultado é o jogo como estava antes.', { snap: snapTri(f.st) });
+  const ps = terminar();
+  f.ok = true; f.msg = 'Ação "' + desfeita + '" desfeita.';
+  painel([['Resumo da jogada', 'O jogo tirou a última ação do histórico, voltou as estruturas ao início e refez as ' + resto.length + ' ações que sobraram.'],
+    ['Por que uma pilha', 'Desfazer sempre cancela a ação mais recente. A pilha entrega justamente o último item que entrou, então ela é o histórico natural.']],
+    { conceito: 'Desfazer por reexecução do histórico', chips: ['Pilha (LIFO)', 'replay'], custo: 'O(n): refaz as n ações restantes. Evita devolver item à frente da fila, o que quebraria o FIFO.', foco: K.pop, extra: [['Histórico agora', resto.join(', ') || 'vazio']] }, ps);
+}
+
+/* ===== Fase 3 ===== */
+const snapMapa = (e, caminho) => ({ pos: e.pos, pistas: e.pistas.slice(), energia: e.energia, caminho: caminho.slice() });
+function f3Mover(dest) {
+  const f = S.f3, antes = f.e;
+  if (antes.pos === DESTINO) return;
+  comecar();
+  P(K.acoes, 'if estado.energia < 1', 'Você tem ' + antes.energia + ' de energia. ' + (antes.energia < 1 ? 'Não dá para se mover.' : 'Dá para se mover.'), { snap: snapMapa(antes, f.caminho) });
+  if (antes.energia >= 1) {
+    P(K.acoes, 'for aresta in grafo.vizinhos(estado.posicao)', 'Pergunta ao grafo: quais são os vizinhos de ' + antes.pos + '? Resposta: ' + ADJ[antes.pos].map(a => a.d).join(', ') + '.', {});
+    ADJ[antes.pos].forEach(a => { const ok = !a.porta || antes.pistas.includes(a.porta);
+      P(K.acoes, ok ? 'acoes.append(Acao(destino=aresta.destino))' : 'if aresta.porta is None or aresta.porta in estado.pistas', 'Passagem ' + antes.pos + '–' + a.d + ': ' + (!a.porta ? 'sem porta, liberada.' : ok ? 'exige ' + a.porta + ' e você tem. Liberada.' : 'exige ' + a.porta + ' e você não tem. Bloqueada.'), { aresta: [antes.pos, a.d], ok }); });
+  }
+  const validas = acoesValidas(antes);
+  if (!validas.includes(dest)) {
+    const a = ADJ[antes.pos].find(x => x.d === dest);
+    const motivo = !a ? 'Não existe passagem direta de ' + antes.pos + ' para ' + dest + '.' : antes.energia < 1 ? 'Energia insuficiente: você não tem mais movimentos.' : 'Bloqueado: a passagem para ' + dest + ' exige a pista ' + a.porta + '.';
+    T('jogo/regras_mapa.py', 'explicar_bloqueio');
+    P(K.bloq, !a ? 'return "não existe passagem direta."' : antes.energia < 1 ? 'return "energia insuficiente."' : 'return f"a passagem exige a pista', dest + ' não está na lista de movimentos válidos. ' + motivo, a ? { aresta: [antes.pos, dest], ok: false } : {});
+    const ps = terminar(); f.msg = motivo; f.tipo = 'erro';
+    painel([['Movimento recusado', motivo + ' Você continua em ' + antes.pos + ' e não gastou energia.'], ['A regra por trás', 'Antes de mover, o jogo pergunta ao grafo quais vizinhos estão liberados para o seu estado atual. Se o destino não está nessa lista, nada muda.']],
+      { conceito: 'Validação de movimento no grafo', chips: ['lista de adjacência', 'portas'], custo: 'O(grau do vértice)', foco: K.bloq, extra: [['Estado (não mudou)', chaveLegivel(antes)], ['Movimentos válidos', validas.join(', ') || 'nenhum']] }, ps);
+    return;
+  }
+  f.hist.push({ e: antes, caminho: f.caminho.slice() });
+  const depois = aplicar(antes, dest), novaPista = depois.pistas.find(p => !antes.pistas.includes(p)), temPista = LOCAIS[dest].pista;
+  P(K.aplicar, 'aresta = grafo.aresta(estado.posicao, acao.destino)', dest + ' está na lista: o movimento é válido. Pega a passagem ' + antes.pos + '–' + dest + '.', { aresta: [antes.pos, dest], ok: true });
+  P(K.aplicar, 'pistas = estado.pistas | grafo.pista_em(acao.destino)', novaPista ? 'Em ' + dest + ' está guardada a pista ' + novaPista + ': ela se junta às suas pistas.' : temPista ? 'A pista de ' + dest + ' você já tinha.' : 'Em ' + dest + ' não há pista. Suas pistas continuam as mesmas.', { aresta: [antes.pos, dest], ok: true });
+  f.e = depois; f.caminho.push(dest); f.solver = null;
+  P(K.aplicar, 'return Estado(posicao=acao.destino', 'Cria um estado novo: posição ' + dest + ', energia ' + depois.energia + '. O estado antigo não é alterado.', { snap: snapMapa(depois, f.caminho) });
+  const kd = chave(depois);
+  P(K.chave, 'return (self.posicao,', 'Monta a chave do novo estado: ' + chaveLegivel(depois) + '.', {});
+  const visto = f.vistos.buscar(kd);
+  P(K.avlbus, visto ? 'return True' : 'return False', 'Procura essa chave na AVL de estados já vistos: ' + (visto ? 'já estava lá. Você repetiu uma configuração.' : 'não está. É uma situação nova, e a chave é guardada.'), {});
+  if (!visto) { GRAVA = false; f.vistos.inserir(kd); GRAVA = true; }
+  T('estruturas/pilha.py', 'Pilha.push');
+  P(K.push, 'self._topo = _No(item, proximo=self._topo)', 'Guarda o estado anterior no topo da pilha, para o Desfazer.', {});
+  const ps = terminar();
+  let msg = 'Movimento aceito: ' + antes.pos + ' → ' + dest + '.'; f.tipo = 'ok';
+  if (novaPista) msg += ' Você coletou a pista ' + novaPista + '.';
+  if (visto) msg += ' Você já esteve nesta mesma configuração.';
+  const simples = [['Resumo da jogada', 'Você saiu de ' + antes.pos + ' (' + LOCAIS[antes.pos].nome + ') e entrou em ' + dest + ' (' + LOCAIS[dest].nome + '). Isso gastou 1 de energia; sobram ' + depois.energia + '.' + (novaPista ? ' Em ' + dest + ' estava a pista ' + novaPista + ', e agora ela é sua.' : '')]];
+  if (novaPista) simples.push(['O que a pista muda', novaPista === 'SEQ' ? 'As passagens para a Unidade Oeste (E) deixaram de estar trancadas.' : 'As passagens para a Validação (F) deixaram de estar trancadas.']);
+  if (depois.pos === DESTINO) { S.selos[2] = true; msg += ' Você chegou à Validação: selo 3 conquistado.'; simples.push(['Fim da fase', 'Seu caminho teve ' + (f.caminho.length - 1) + ' movimentos. Use o solver para descobrir se existia um caminho mais curto.']); }
+  else if (depois.energia < 1) { f.tipo = 'erro'; msg += ' A energia acabou antes do destino.'; simples.push(['Sem energia', 'Você não pode mais se mover. Use Desfazer ou reinicie a fase.']); }
+  else { GRAVA = false; simples.push(['E agora?', 'De ' + dest + ' você pode ir para ' + ADJ[dest].filter(a => !a.porta || depois.pistas.includes(a.porta)).map(a => a.d).join(', ') + '.']); }
+  if (visto) simples.push(['Estado repetido', 'Mesmo local, mesmas pistas e mesma energia de uma situação anterior. Para o solver, isso é trabalho repetido, e é a AVL que avisa.']);
+  f.msg = msg;
+  painel(simples, { conceito: 'Grafo por lista de adjacência', chips: ['Estado', 'Pilha · desfazer', 'AVL · estados já vistos'], custo: 'O(grau do vértice) para listar vizinhos, mais O(log n) para consultar a AVL.', foco: K.aplicar,
+    extra: [['Estado antes', chaveLegivel(antes)], ['Estado depois', chaveLegivel(depois)], ['Estados já vistos', f.vistos.n]] }, ps);
+}
+function f3Desfazer() {
+  const f = S.f3; comecar();
+  if (f.hist.vazia()) { terminar(); f.msg = 'Não há movimento para desfazer.'; f.tipo = 'erro'; painel([['Nada para desfazer', 'Você ainda está no ponto de partida.']], { conceito: 'Desfazer com pilha de estados', chips: ['Pilha (LIFO)'], custo: null, extra: [] }); return; }
+  P(K.pop, 'valor = self._topo.valor', 'Olha o topo da pilha: lá está o estado de antes do último movimento.', { snap: snapMapa(f.e, f.caminho) });
+  const ant = f.hist.pop(); f.e = ant.e; f.caminho = ant.caminho; f.solver = null;
+  P(K.pop, 'return valor', 'Tira esse estado da pilha e volta para ele: posição ' + ant.e.pos + ', energia ' + ant.e.energia + '.', { snap: snapMapa(f.e, f.caminho) });
+  const ps = terminar(); f.msg = 'Movimento desfeito. Você voltou para ' + ant.e.pos + '.'; f.tipo = 'info';
+  painel([['Resumo da jogada', 'O jogo tirou do topo da pilha o estado anterior e voltou para ele: local, pistas e energia de antes.'], ['Por que é simples', 'Cada jogada cria um estado novo em vez de alterar o antigo. Desfazer é só recuperar o estado guardado.']],
+    { conceito: 'Desfazer com pilha de estados', chips: ['Pilha (LIFO)', 'estado imutável'], custo: 'O(1)', foco: K.pop, extra: [['Estado restaurado', chaveLegivel(f.e)]] }, ps);
+}
+function explicaSolver(r) {
+  const simples = [['O que o computador fez', r.alg === 'BFS' ? 'A busca em largura (BFS) explora em ondas: primeiro todos os estados a 1 movimento, depois a 2, e assim por diante. Por isso, o primeiro caminho que ela encontra é o de menos movimentos.' : 'A busca em profundidade (DFS) escolhe um caminho e vai até o fim dele. Só volta atrás quando não dá mais para avançar. Ela acha um caminho, mas não necessariamente o mais curto.']];
+  if (r.caminho) simples.push(['Resultado', 'Caminho ' + r.caminho.join(' → ') + ', com ' + (r.caminho.length - 1) + ' movimentos. Para chegar a ele, o solver examinou ' + r.expandidos + ' estados e descartou ' + r.repetidos + ' por já ter visto.']);
+  else simples.push(['Resultado', 'Não existe caminho com ' + r.energia + ' de energia. O solver examinou os ' + r.expandidos + ' estados alcançáveis e nenhum era o destino.']);
+  if (r.alg === 'DFS' && r.caminho && r.caminho.length - 1 > 4) simples.push(['Repare no vai e volta', 'A DFS ficou indo e voltando entre A e B. Para ela, "A com 6 de energia" e "A com 4" são estados diferentes, então não conta como repetição.']);
+  simples.push(['Mesmas regras', 'O solver usa exatamente as mesmas funções de regra que você usa ao jogar. Ele não tem atalho nem resposta pronta.']);
+  return simples;
+}
+function f3Solver(alg) {
+  const f = S.f3; comecar();
+  const r = alg === 'bfs' ? bfs(ENERGIA) : dfs(ENERGIA); const ps = terminar(); f.solver = r;
+  f.msg = r.alg + ' terminou: ' + (r.caminho ? 'caminho ' + r.caminho.join(' → ') + '.' : 'sem solução.'); f.tipo = 'info';
+  painel(explicaSolver(r), { conceito: alg === 'bfs' ? 'Busca em largura (BFS) com fila' : 'Busca em profundidade (DFS) recursiva', chips: [alg === 'bfs' ? 'Fila (FIFO)' : 'recursão', 'AVL · visitados', 'árvore de busca'],
+    custo: 'O(estados + transições). Cada consulta à AVL custa O(log n).', foco: alg === 'bfs' ? K.bfs : K.dfs,
+    extra: [['Estados expandidos', r.expandidos], ['Repetidos barrados pela AVL', r.repetidos], [alg === 'bfs' ? 'Maior tamanho da fila' : 'Maior profundidade da recursão', r.maxFronteira], ['Altura final da AVL', r.alturaAVL], ['Rotações', 'LL ' + r.rot.LL + ' · RR ' + r.rot.RR + ' · LR ' + r.rot.LR + ' · RL ' + r.rot.RL]] }, ps);
+}
+
+/* ===== Fase 4 ===== */
+const PARES = [
+  { a: { rot: 'Em G, vindo por A → B → G', e: { pos: 'G', pistas: ['SEQ'], energia: 4 } }, b: { rot: 'Em G, vindo por A → C → G', e: { pos: 'G', pistas: [], energia: 4 } }, iguais: false,
+    porque: 'Mesmo local e mesma energia, mas só quem passou por B tem a pista SEQ. O primeiro consegue entrar em E; o segundo não. Ações diferentes, estados diferentes.' },
+  { a: { rot: 'Em B, vindo por A → B', e: { pos: 'B', pistas: ['SEQ'], energia: 5 } }, b: { rot: 'Em B, vindo por A → B → A → B', e: { pos: 'B', pistas: ['SEQ'], energia: 3 } }, iguais: false,
+    porque: 'Mesmo local e mesmas pistas, mas a energia é outra. Com 3 de energia você alcança menos lugares do que com 5.' },
+  { a: { rot: 'Em D, vindo por A → B → A → B → D', e: { pos: 'D', pistas: ['AUT', 'SEQ'], energia: 2 } }, b: { rot: 'Em D, vindo por A → B → G → B → D', e: { pos: 'D', pistas: ['AUT', 'SEQ'], energia: 2 } }, iguais: true,
+    porque: 'Local, pistas e energia são idênticos. Os caminhos foram diferentes, mas o caminho não faz parte do estado: daqui para frente, as duas situações permitem exatamente as mesmas jogadas.' },
+];
+function f4Responder(resp) {
+  const f = S.f4, par = PARES[f.i]; f.animPar = true; comecar();
+  const certo = (resp === 'iguais') === par.iguais;
+  const k1 = chave(par.a.e); P(K.chave, 'return (self.posicao,', 'Monta a chave da primeira situação: ' + chaveLegivel(par.a.e) + '.', { lado: 0 });
+  const i1 = f.cofre.inserir(k1); P(K.avlins, i1 ? 'return _No(chave)' : 'self._duplicada = True', 'Insere essa chave no cofre: ' + (i1 ? 'é nova, entra.' : 'já estava lá.'), { lado: 0 });
+  const k2 = chave(par.b.e); P(K.chave, 'return (self.posicao,', 'Monta a chave da segunda situação: ' + chaveLegivel(par.b.e) + '.', { lado: 1 });
+  const i2 = f.cofre.inserir(k2); P(K.avlins, i2 ? 'return _No(chave)' : 'self._duplicada = True', 'Insere a segunda chave: ' + (i2 ? 'é diferente de todas, entra. São estados diferentes.' : 'a árvore encontra uma chave idêntica e recusa. É o mesmo estado.'), { lado: 1 });
+  const ps = terminar();
+  f.ultimo = { certo, par, i1, i2 };
+  if (certo) { f.acertos++; f.i++; if (f.i >= PARES.length) S.selos[3] = true; }
+  painel([[certo ? 'Resposta certa' : 'Resposta errada', par.porque],
+    ['O que a AVL fez', 'O jogo inseriu as duas chaves no cofre. A primeira ' + (i1 ? 'entrou' : 'já estava lá') + '. A segunda ' + (i2 ? 'entrou como chave nova.' : 'foi recusada: a chave é idêntica à da primeira, então é o mesmo estado.')],
+    ['Para o solver', 'É assim que ele evita trabalho repetido: antes de explorar um estado, tenta inseri-lo na AVL. Se a inserção é recusada, ele pula.']],
+    { conceito: 'Chave canônica de estado', chips: ['AVL', 'inserção', 'duplicata'], custo: 'O(log n) por inserção', foco: K.chave,
+      extra: [['Chave da primeira', chaveLegivel(par.a.e)], ['Chave da segunda', chaveLegivel(par.b.e)], ['inserir() devolveu', (i1 ? 'True' : 'False') + ' e ' + (i2 ? 'True' : 'False')], ['Estados no cofre', f.cofre.n]] }, ps);
+}
+function f4Inserir(vals) {
+  const f = S.f4; f.animPar = false; comecar(); let ultimaRot = null;
+  vals.forEach(v => { const novo = f.avl.inserir(v); const u = f.avl.ultima; f.log.unshift(v + ': ' + (!novo ? 'já existia, recusada' : u ? 'inserida, com ' + ROT_NOME[u.tipo] + ' em ' + u.em : 'inserida sem rotação')); if (u) ultimaRot = u; });
+  const ps = terminar(), simples = [];
+  if (ultimaRot) simples.push(['Houve rotação', 'Depois de inserir, o nó ' + ultimaRot.em + ' ficou com um lado dois níveis mais alto que o outro. A árvore fez uma ' + ROT_NOME[ultimaRot.tipo] + ' para voltar ao equilíbrio.']);
+  else simples.push(['Resumo da jogada', 'A árvore desceu comparando: menor vai para a esquerda, maior para a direita. Nenhum nó ficou desequilibrado, então não houve rotação.']);
+  simples.push(['Como ler o desenho', 'Em cada nó, h é a altura e FB é o fator de balanceamento (altura da esquerda menos a da direita). A AVL só aceita FB igual a −1, 0 ou 1.'], ['Experimente', 'Esvazie e insira 10, 20, 30 nessa ordem. Sem rotação, a árvore viraria uma fila torta. Com rotação, o 20 sobe para a raiz.']);
+  painel(simples, { conceito: 'Inserção na AVL com rebalanceamento', chips: ['altura', 'fator de balanceamento', 'rotações'], custo: 'O(log n): desce um caminho da raiz até uma folha e faz no máximo uma rotação (simples ou dupla).', foco: K.avlins,
+    extra: [['Altura da árvore', f.avl.altura()], ['Nós', f.avl.n], ['Rotações', 'LL ' + f.avl.rot.LL + ' · RR ' + f.avl.rot.RR + ' · LR ' + f.avl.rot.LR + ' · RL ' + f.avl.rot.RL]] }, ps);
+}
+
+/* ===== Fase 5 ===== */
+function f5Emitir() {
+  rastro(); GRAVA = false;
+  const linhas = []; [4, 6, 8].forEach(en => { linhas.push(bfs(en)); linhas.push(dfs(en)); });
+  mergeSort(linhas, r => [r.expandidos, r.alg, r.energia]);
+  const f3 = S.f3; let caminhoOk = false;
+  if (S.selos[2]) { let e = novoEstado(ENERGIA); caminhoOk = true; for (let i = 1; i < f3.caminho.length; i++) { if (!acoesValidas(e).includes(f3.caminho[i])) { caminhoOk = false; break; } e = aplicar(e, f3.caminho[i]); } caminhoOk = caminhoOk && e.pos === DESTINO; }
+  const checks = [['Lote ordenado por zona, seção e horário, sem perda de registro', S.selos[0], 'Fase 1'], ['Custódia completa e em ordem de lacre', S.selos[1], 'Fase 2'],
+    ['Caminho até a Validação refeito passo a passo pelas regras', caminhoOk, 'Fase 3'], ['Estados reconhecidos corretamente', S.selos[3], 'Fase 4']];
+  const tudo = checks.every(c => c[1]); if (tudo) S.selos[4] = true;
+  S.f5.rel = { checks, linhas, tudo };
+  const b6 = linhas.find(r => r.alg === 'BFS' && r.energia === 6), d6 = linhas.find(r => r.alg === 'DFS' && r.energia === 6);
+  painel([[tudo ? 'Trilha consistente' : 'Trilha incompleta', tudo ? 'As quatro verificações passaram. Cada uma foi conferida por uma função de regra, não por um texto fixo.' : 'Falta concluir: ' + checks.filter(c => !c[1]).map(c => c[2]).join(', ') + '. Volte a essas fases e emita o relatório de novo.'],
+    ['BFS contra DFS', 'Com 6 de energia, a BFS achou um caminho de ' + (b6.caminho.length - 1) + ' movimentos explorando ' + b6.expandidos + ' estados. A DFS achou um de ' + (d6.caminho.length - 1) + ' movimentos explorando ' + d6.expandidos + '. A DFS trabalhou menos, mas entregou um caminho pior.'],
+    ['Por que a energia importa', 'Mais energia significa mais estados possíveis: o mesmo local com 8, 7, 6... de energia conta como situações diferentes. O espaço de busca cresce, e a DFS tem mais por onde se perder.']],
+    { conceito: 'Relatório de consistência e comparação', chips: ['BFS', 'DFS', 'Merge Sort ordena a tabela'], custo: 'Limite do espaço de busca: 9 vértices × 2² pistas × (energia + 1).', foco: K.bfs, extra: [['Tabela ordenada por', 'estados expandidos (Merge Sort)']] });
+}
+
+/* ===== Desenho ===== */
+const NUM = n => String(n).padStart(2, '0');
+function cab(n, titulo, lead) {
+  return '<header class="cab"><div class="cab-l"><p class="eyebrow"><span class="code-tag">F' + n + '</span>Fase ' + n + ' de 5</p><h1>' + titulo + '</h1><p class="lead">' + lead + '</p></div>' +
+    (temSelo(n - 1) ? '<div class="stamp" role="img" aria-label="Selo ' + n + ' conquistado"><b>Selo ' + n + '</b><span>conferido</span></div>' : '') + '</header>';
+}
+function vNav() {
+  return '<nav class="nav" aria-label="Fases"><button class="navb' + (S.rota === 'inicio' ? ' on' : '') + '" data-a="ir" data-r="inicio"><span class="num">00</span>Início</button>' +
+    FASES.map((n, i) => '<button class="navb' + (S.rota === 'fase-' + (i + 1) ? ' on' : '') + '" data-a="ir" data-r="fase-' + (i + 1) + '"><span class="num">' + NUM(i + 1) + '</span>' + n + '</button>').join('') + '</nav>';
+}
+function vSelos() { return S.selos.map((_, i) => temSelo(i)).map((s, i) => '<span class="sl' + (s ? ' tem' : '') + '" title="Selo ' + (i + 1) + (s ? ' conquistado' : ' pendente') + '">' + (i + 1) + '</span>').join(''); }
+function vMsg(msg, tipo) { return msg ? '<div class="msg ' + tipo + '" role="status">' + esc(msg) + '</div>' : ''; }
+function vInicio() {
+  return '<header class="hero"><p class="eyebrow"><span class="code-tag">CIV</span>Processo de verificação · Verídia, 2042</p><h1 class="mega">O enigma da eleição de Verídia</h1><p class="lead">Uma falha de sincronização embaralhou os registros da auditoria de Verídia, uma cidade fictícia. Recupere os cinco selos, um por fase. Nada aqui se refere a eleições reais.</p>' +
+    '<div class="row"><button class="btn pri" data-a="ir" data-r="fase-1">Abrir a Fase 1</button></div></header>' +
+    '<section class="card"><h2>Índice do processo</h2><ol class="indice">' +
+    [['O Arquivo Embaralhado', 'Ordene 12 registros com Bubble, Merge ou Quick Sort.'], ['A Central de Triagem', 'Mova evidências entre fila, pilha e lista ligada.'], ['O Mapa das Seções', 'Atravesse um grafo com portas e pistas, ou peça ao solver.'], ['O Cofre dos Estados', 'Reconheça estados iguais e veja a AVL se equilibrar.'], ['A Auditoria Final', 'Emita o relatório e compare BFS com DFS.']]
+      .map((f, i) => '<li><button data-a="ir" data-r="fase-' + (i + 1) + '"><span class="n">' + NUM(i + 1) + '</span><span class="t">' + f[0] + '<span class="x">' + f[1] + '</span></span><span class="d" aria-hidden="true"></span><span class="s' + (S.selos[i] ? ' ok' : '') + '">' + (S.selos[i] ? 'selo conquistado' : 'a jogar') + '</span></button></li>').join('') + '</ol></section>';
+}
+function vTabela(lote, v) {
+  const em = (arr, i) => arr && (i === arr[0] || i === arr[1]);
+  return '<div class="scroll"><table class="lote"><thead><tr><th>#</th><th>id</th><th>zona</th><th>seção</th><th>horário</th><th>situação</th><th>lugar final</th></tr></thead><tbody>' +
+    lote.map((r, i) => { let c = ''; if (em(v.bad, i)) c = 'bad'; else if (em(v.swap, i)) c = 'swp'; else if (em(v.cmp, i)) c = 'cmp'; if (v.pivo === i) c += ' piv'; if (v.faixa && (i < v.faixa[0] || i >= v.faixa[1])) c += ' fora';
+      return '<tr class="' + c + '"><td>' + (i + 1) + '</td><td>' + r.id + '</td><td><span class="zn z' + Number(r.zona) + '">' + r.zona + '</span></td><td>' + r.secao + '</td><td>' + r.hora + '</td><td>' + r.status.toLowerCase() + '</td><td><span class="barra"><i style="width:' + (ORDEM_FINAL[r.id] / 12 * 100) + '%"></i></span><span class="bn">' + ORDEM_FINAL[r.id] + '</span></td></tr>'; }).join('') + '</tbody></table></div>';
+}
+function vF1() {
+  const f = S.f1, r = f.res, sn = snap(), lote = sn ? sn.map(id => REG[id]) : f.lote, pronto = fim();
+  let h = cab(1, 'O Arquivo Embaralhado', 'O lote só é aceito quando estiver ordenado por zona, depois por seção e, em caso de empate, por horário.');
+  h += '<section class="card"><div class="form"><div class="campo"><label for="crit">Critério de ordenação</label><select id="crit" data-c="crit">' + Object.keys(CRITERIOS).map(k => '<option value="' + k + '"' + (k === f.crit ? ' selected' : '') + '>' + CRITERIOS[k].nome + '</option>').join('') + '</select></div>' +
+    '<div class="campo"><label for="alg">Algoritmo</label><select id="alg" data-c="alg">' + Object.keys(ALGS).map(k => '<option value="' + k + '"' + (k === f.alg ? ' selected' : '') + '>' + ALGS[k].nome + '</option>').join('') + '</select></div>' +
+    '<button class="btn pri" data-a="f1-ordenar">Ordenar o lote</button><button class="btn" data-a="f1-reset">Embaralhar de novo</button></div></section>';
+  if (r && pronto) h += vMsg(r.ok ? 'Lote ACEITO: está em ordem e nenhum registro se perdeu. Selo 1 conquistado.' : 'Lote RECUSADO. A ordem quebra na posição ' + (r.inv + 1) + ' (linhas destacadas).', r.ok ? 'ok' : 'erro');
+  h += '<section class="card"><h2>' + (r ? (pronto ? 'Lote depois da ordenação' : 'Ordenando…') : 'Lote embaralhado') + '</h2>' + vTabela(lote, pronto && r && !r.ok ? { bad: [r.inv, r.inv + 1] } : vis()) +
+    '<div class="legenda"><span><i class="qd cmp"></i>comparando</span><span><i class="qd swp"></i>trocou de lugar</span><span><i class="qd bad"></i>fora de ordem</span><span><i class="qd piv"></i>pivô</span></div>';
+  if (r && pronto) h += '<div class="stats"><div><span>Algoritmo</span><b>' + r.alg + '</b></div><div><span>Critério</span><b>' + r.crit + '</b></div><div><span>Comparações</span><b>' + r.m.comparacoes + '</b></div><div><span>Movimentações</span><b>' + r.m.movimentacoes + '</b></div></div>';
+  h += '</section>';
+  if (f.runs.length && pronto) h += '<section class="card"><h2>Execuções desta sessão</h2><div class="scroll"><table><thead><tr><th>Algoritmo</th><th>Critério</th><th>Comparações</th><th>Movimentações</th><th>Resultado</th></tr></thead><tbody>' + f.runs.map(x => '<tr><td>' + x.alg + '</td><td>' + x.crit + '</td><td>' + x.c + '</td><td>' + x.mv + '</td><td>' + (x.ok ? 'aceito' : 'recusado') + '</td></tr>').join('') + '</tbody></table></div></section>';
+  return h;
+}
+function vEv(c, extra, v) { const e = EV[c]; return '<div class="ev' + (e.st === 'DIVERGENTE' ? ' div' : '') + (v.foco === c ? ' foco' : '') + (v.foco2 === c ? ' foco2' : '') + '"><b>' + e.c + '</b><span>' + (e.st === 'DIVERGENTE' ? 'divergente' : 'lacre ' + e.lacre) + '</span>' + (extra ? '<i>' + extra + '</i>' : '') + '</div>'; }
+function vF2() {
+  const f = S.f2, s = f.st, v = vis(), pronto = fim();
+  const sn = snap() || snapTri(s), fila = sn.fila, pilha = sn.pilha, lista = sn.lista, desc = sn.desc;
+  let h = cab(2, 'A Central de Triagem', 'Leve todas as evidências CONFERIDAS para a lista de custódia em ordem crescente de lacre. Descarte as DIVERGENTES. A pilha de retenção tem 2 lugares.');
+  if (pronto) { h += vMsg(f.msg, f.ok ? (triagemVenceu(s) ? 'ok' : 'info') : 'erro'); if (triagemSemSaida(s)) h += vMsg('Não sobrou jogada útil. Use Desfazer ou reinicie a fase.', 'erro'); }
+  h += '<section class="card estr"><div class="zona-e"><h2>Fila de entrada <span class="mut">sai pela frente</span></h2><div class="linha trilho">' + (fila.length ? fila.map((c, i) => vEv(c, i === 0 ? 'frente' : '', v)).join('') : '<span class="vazio">vazia</span>') + '</div></div>' +
+    (sn.mao ? '<div class="mao"><span class="mut">em trânsito</span>' + vEv(sn.mao, '', { foco: sn.mao }) + '</div>' : '') +
+    '<div class="duas"><div class="zona-e"><h2>Pilha de retenção <span class="mut">' + pilha.length + ' de 2</span></h2><div class="coluna poco">' + (pilha.length ? pilha.map((c, i) => vEv(c, i === 0 ? 'topo' : '', v)).join('') : '<span class="vazio">vazia</span>') + '</div></div>' +
+    '<div class="zona-e"><h2>Descarte</h2><div class="linha">' + (desc.length ? desc.map(c => vEv(c, '', v)).join('') : '<span class="vazio">vazio</span>') + '</div></div></div>' +
+    '<div class="zona-e"><h2>Lista de custódia <span class="mut">entra pelo fim</span></h2><div class="linha">' + (lista.length ? lista.map(c => vEv(c, '', v)).join('<span class="seta" aria-hidden="true">→</span>') : '<span class="vazio">vazia</span>') + '</div></div></section>';
+  h += '<section class="card"><div class="row"><button class="btn" data-a="f2" data-t="consultar">Consultar a frente</button><button class="btn pri" data-a="f2" data-t="aceitar">Aceitar na custódia</button><button class="btn pri" data-a="f2" data-t="reter">Reter na pilha</button><button class="btn pri" data-a="f2" data-t="recuperar">Recuperar da pilha</button><button class="btn pri" data-a="f2" data-t="descartar">Descartar</button><span class="sp"></span><button class="btn" data-a="f2-desfazer">Desfazer</button><button class="btn" data-a="f2-reset">Reiniciar fase</button></div></section>';
+  return h;
+}
+function estadoMapa() { const f = S.f3, sn = snap(); return sn && sn.pos ? sn : snapMapa(f.e, f.caminho); }
+function vMapa() {
+  const f = S.f3, e = estadoMapa(), v = vis(), sv = v.sv || null, pronto = fim();
+  const validas = pronto && e.energia > 0 && e.pos !== DESTINO ? ADJ[e.pos].filter(a => !a.porta || e.pistas.includes(a.porta)).map(a => a.d) : [];
+  const noCam = (c, u, w) => { for (let i = 0; i + 1 < c.length; i++) if ((c[i] === u && c[i + 1] === w) || (c[i] === w && c[i + 1] === u)) return true; return false; };
+  const sol = (sv && sv.cam) || (pronto && f.solver && f.solver.caminho) || null;
+  const eh = (par, u, w) => par && ((par[0] === u && par[1] === w) || (par[0] === w && par[1] === u));
+  let g = '';
+  ARESTAS.forEach(([u, w, p]) => {
+    const a = LOCAIS[u], b = LOCAIS[w]; let x1 = a.x, y1 = a.y, x2 = b.x, y2 = b.y;
+    if (a.x === b.x) { y1 += a.y < b.y ? 23 : -23; y2 += a.y < b.y ? -23 : 23; } else if (a.y === b.y) { x1 += a.x < b.x ? 62 : -62; x2 += a.x < b.x ? -62 : 62; } else { x1 += a.x < b.x ? 62 : -62; x2 += a.x < b.x ? -62 : 62; y1 += a.y < b.y ? 12 : -12; y2 += a.y < b.y ? -12 : 12; }
+    const aberta = p && e.pistas.includes(p); let cls = 'ar' + (p ? ' ' + p.toLowerCase() + (aberta ? ' aberta' : ' trancada') : '');
+    if (eh(v.aresta, u, w)) cls += v.ok ? ' chk-ok' : ' chk-no';
+    else if (sv && sv.alvo && eh([sv.exp, sv.alvo], u, w)) cls += sv.dup ? ' chk-no' : ' chk-ok';
+    else if (sol && noCam(sol, u, w)) cls += ' sol'; else if (!sv && noCam(e.caminho, u, w)) cls += ' feito';
+    g += '<line class="' + cls + '" x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '"></line>';
+    if (p) g += '<text class="porta ' + p.toLowerCase() + '" x="' + ((x1 + x2) / 2 + (a.x === b.x ? 8 : 0)) + '" y="' + ((y1 + y2) / 2 + (a.x === b.x ? 4 : -8)) + '" text-anchor="' + (a.x === b.x ? 'start' : 'middle') + '">' + p + (aberta ? ' aberta' : '') + '</text>';
+  });
+  Object.keys(LOCAIS).forEach(k => {
+    const l = LOCAIS[k], aqui = k === e.pos, pode = validas.includes(k);
+    let cls = 'no' + (aqui ? ' aqui' : '') + (pode ? ' pode' : '') + (e.caminho.includes(k) && !aqui ? ' visto' : '');
+    if (sv && sv.exp === k) cls += ' exp'; if (sv && sv.alvo === k) cls += sv.dup ? ' alvo-no' : ' alvo';
+    g += '<g class="' + cls + '"' + (pode ? ' data-a="f3" data-d="' + k + '" role="button" tabindex="0" aria-label="Ir para ' + k + ', ' + l.nome + '"' : '') + '><rect x="' + (l.x - 62) + '" y="' + (l.y - 23) + '" width="124" height="46" rx="8"></rect><text class="nm" x="' + l.x + '" y="' + (l.y - 3) + '" text-anchor="middle">' + k + ' · ' + l.nome + '</text><text class="sb" x="' + l.x + '" y="' + (l.y + 13) + '" text-anchor="middle">' + (aqui ? 'você está aqui' : l.sub) + '</text>' +
+      (l.pista ? '<circle class="pst ' + l.pista.toLowerCase() + (e.pistas.includes(l.pista) ? ' pega' : '') + '" cx="' + (l.x + 50) + '" cy="' + (l.y - 23) + '" r="7"></circle>' : '') + '</g>';
+  });
+  const me = LOCAIS[e.pos]; g += '<circle class="eu" cx="' + (me.x - 50) + '" cy="' + (me.y - 23) + '" r="8"></circle>';
+  return '<svg class="mapa" viewBox="0 0 640 330" role="group" aria-label="Mapa de Verídia. Você está em ' + e.pos + '.">' + g + '</svg>';
+}
+function vF3() {
+  const f = S.f3, e = estadoMapa(), pronto = fim(), sv = vis().sv || null, chegou = e.pos === DESTINO;
+  let h = cab(3, 'O Mapa das Seções', 'Saia da Central (A) e chegue à Validação (F). Clique em um local vizinho para andar. Cada movimento gasta 1 de energia, e passagens tracejadas só abrem com a pista certa.');
+  h += '<section class="card"><div class="hud"><div class="hb"><span>Energia</span><div class="pips">' + Array.from({ length: ENERGIA }, (_, i) => '<i class="' + (i < e.energia ? 'on' : '') + '"></i>').join('') + '<b>' + e.energia + ' de ' + ENERGIA + '</b></div></div>' +
+    '<div class="hb"><span>Pistas</span><div class="pips"><em class="pt seq' + (e.pistas.includes('SEQ') ? ' on' : '') + '">SEQ</em><em class="pt aut' + (e.pistas.includes('AUT') ? ' on' : '') + '">AUT</em></div></div>' +
+    '<div class="hb gr"><span>Caminho</span><b>' + e.caminho.join(' → ') + '</b></div></div>' + vMapa() +
+    (sv ? '<div class="fronteira"><span class="mut">' + sv.tipo + (sv.tipo === 'Fila' ? ' (a frente está à esquerda)' : ' (o topo está à esquerda)') + '</span><div class="chips">' + (sv.fr.length ? sv.fr.slice(0, 14).map((x, i) => '<span class="chip' + (i === 0 ? ' pri' : '') + '">' + x + '</span>').join('') + (sv.fr.length > 14 ? '<span class="chip">+' + (sv.fr.length - 14) + '</span>' : '') : '<span class="vazio">vazia</span>') + '</div></div>' : '') +
+    '<div class="legenda"><span><i class="lg tr"></i>porta trancada</span><span><i class="lg ab"></i>porta aberta</span><span><i class="lg fe"></i>seu caminho</span><span><i class="lg so"></i>caminho do solver</span><span><i class="qd cmp"></i>estado que o solver está examinando</span></div></section>';
+  if (pronto) h += vMsg(f.msg, f.tipo === 'erro' ? 'erro' : f.tipo === 'ok' ? 'ok' : 'info');
+  h += '<section class="card"><div class="row">' + (chegou ? '' : ADJ[e.pos].map(a => '<button class="btn pri" data-a="f3" data-d="' + a.d + '">Ir para ' + a.d + '</button>').join('')) + '<span class="sp"></span><button class="btn" data-a="f3-desfazer">Desfazer</button><button class="btn" data-a="f3-reset">Reiniciar fase</button></div></section>';
+  h += '<section class="card"><h2>Solver</h2><p class="mut">O computador resolve o mapa do início, com ' + ENERGIA + ' de energia, usando as mesmas regras. Acompanhe no mapa qual estado ele examina a cada passo.</p><div class="row"><button class="btn" data-a="f3-solver" data-g="bfs">Resolver com BFS</button><button class="btn" data-a="f3-solver" data-g="dfs">Resolver com DFS</button></div>';
+  if (f.solver && pronto) { const r = f.solver; h += '<div class="stats"><div><span>Caminho (' + r.alg + ')</span><b>' + (r.caminho ? r.caminho.join(' → ') : 'sem solução') + '</b></div><div><span>Custo</span><b>' + (r.caminho ? r.caminho.length - 1 : '—') + '</b></div><div><span>Estados expandidos</span><b>' + r.expandidos + '</b></div><div><span>Repetidos barrados</span><b>' + r.repetidos + '</b></div></div>'; }
+  return h + '</section>';
+}
+function vAvl(raiz, foco) {
+  if (!raiz) return '<p class="vazio">Árvore vazia. Insira um número.</p>';
+  const nos = []; let i = 0, alt = 0; const walk = (n, d, pai) => { if (!n) return; walk(n.e, d + 1, n); n._x = i++; n._d = d; if (d + 1 > alt) alt = d + 1; nos.push([n, pai]); walk(n.d, d + 1, n); }; walk(raiz, 0, null);
+  const W = Math.max(320, i * 62), H = alt * 64 + 16, px = n => 31 + n._x * 62 + (W - i * 62) / 2, py = n => 30 + n._d * 64;
+  let g = ''; nos.forEach(([n, p]) => { if (p) g += '<line class="ar" x1="' + px(p) + '" y1="' + (py(p) + 20) + '" x2="' + px(n) + '" y2="' + (py(n) - 20) + '"></line>'; });
+  nos.forEach(([n]) => { g += '<g class="no avl' + (n.k === foco ? ' exp' : '') + (Math.abs(n.fb) > 1 ? ' ruim' : '') + '"><rect x="' + (px(n) - 27) + '" y="' + (py(n) - 20) + '" width="54" height="40" rx="8"></rect><text class="nm" x="' + px(n) + '" y="' + (py(n) - 3) + '" text-anchor="middle">' + n.k + '</text><text class="sb" x="' + px(n) + '" y="' + (py(n) + 12) + '" text-anchor="middle">h' + n.h + ' · FB ' + (n.fb > 0 ? '+' : '') + n.fb + '</text></g>'; });
+  return '<div class="scroll"><svg class="arvore" viewBox="0 0 ' + W + ' ' + H + '" style="width:' + W + 'px;max-width:none" role="img" aria-label="Árvore AVL com ' + nos.length + ' nós">' + g + '</svg></div>';
+}
+function vF4() {
+  const f = S.f4, acabou = f.i >= PARES.length, pronto = fim(), v = vis(), sn = snap();
+  const arvore = sn !== undefined && (sn === null || sn.k !== undefined) ? sn : serAvl(f.avl.r);
+  let h = cab(4, 'O Cofre dos Estados', 'Um estado é local, pistas, portas e energia. O caminho que levou até ele não conta. Diga se as duas situações são o mesmo estado.');
+  if (f.ultimo && pronto) h += vMsg((f.ultimo.certo ? 'Certo. ' : 'Errado. ') + f.ultimo.par.porque, f.ultimo.certo ? 'ok' : 'erro');
+  if (acabou && pronto) h += vMsg('Cofre aberto: selo 4 conquistado.', 'ok');
+  const par = !pronto && f.animPar ? f.ultimo.par : (acabou ? null : PARES[f.i]);
+  if (par) { const sit = (x, lado) => '<div class="sit' + (v.lado === lado ? ' foco' : '') + '"><b>' + x.rot + '</b><span>Local: ' + x.e.pos + ' · ' + LOCAIS[x.e.pos].nome + '</span><span>Pistas: ' + (x.e.pistas.join(', ') || 'nenhuma') + '</span><span>Energia: ' + x.e.energia + '</span></div>';
+    h += '<section class="card"><h2>Par ' + (PARES.indexOf(par) + 1) + ' de ' + PARES.length + '</h2><div class="duas">' + sit(par.a, 0) + sit(par.b, 1) + '</div><div class="row"><button class="btn pri" data-a="f4" data-r="iguais">São o mesmo estado</button><button class="btn pri" data-a="f4" data-r="diferentes">São estados diferentes</button><span class="sp"></span><button class="btn" data-a="f4-reset">Reiniciar fase</button></div></section>'; }
+  h += '<section class="card"><h2>Laboratório da AVL</h2><p class="mut">Insira números e veja a árvore se reequilibrar. Não vale selo; é para entender as rotações. Nós em vermelho estão desequilibrados.</p><div class="form"><div class="campo"><label for="avlv">Número</label><input id="avlv" type="number" inputmode="numeric" data-c4="val" value="' + esc(f.val) + '"></div><button class="btn pri" data-a="avl-ins">Inserir</button><button class="btn" data-a="avl-seq" data-s="10,20,30">Inserir 10, 20, 30</button><button class="btn" data-a="avl-seq" data-s="30,10,20">Inserir 30, 10, 20</button><button class="btn" data-a="avl-reset">Esvaziar</button></div>' + vAvl(arvore, v.no) +
+    (f.log.length && pronto ? '<ul class="log">' + f.log.slice(0, 6).map(l => '<li>' + esc(l) + '</li>').join('') + '</ul>' : '') + '</section>';
+  return h;
+}
+function vF5() {
+  const r = S.f5.rel;
+  let h = cab(5, 'A Auditoria Final', 'O relatório confere cada etapa pelas regras e compara as duas buscas em três cenários de energia.') + '<div class="row"><button class="btn pri" data-a="f5">Emitir relatório de encerramento</button></div>';
+  if (!r) return h;
+  h += vMsg(r.tudo ? 'Trilha CONSISTENTE segundo as regras de Verídia. Selo 5 conquistado: o Cofre de Verificação está aberto.' : 'Trilha INCOMPLETA: há etapas ainda não cumpridas.', r.tudo ? 'ok' : 'erro');
+  h += '<section class="card"><h2>Verificações</h2><ul class="checks">' + r.checks.map(c => '<li class="' + (c[1] ? 'sim' : 'nao') + '"><b>' + (c[1] ? 'Confere' : 'Pendente') + '</b><span>' + c[0] + ' <span class="mut">(' + c[2] + ')</span></span></li>').join('') + '</ul></section>';
+  const mx = Math.max.apply(null, r.linhas.map(x => x.expandidos));
+  h += '<section class="card"><h2>BFS contra DFS</h2><p class="mut">Linhas ordenadas por estados expandidos, com o Merge Sort do próprio jogo.</p><div class="scroll"><table><thead><tr><th>Busca</th><th>Energia</th><th>Caminho</th><th>Custo</th><th>Estados expandidos</th><th>Repetidos barrados</th></tr></thead><tbody>' +
+    r.linhas.map(x => '<tr><td>' + x.alg + '</td><td>' + x.energia + '</td><td>' + (x.caminho ? x.caminho.join(' → ') : 'sem solução') + '</td><td>' + (x.caminho ? x.caminho.length - 1 : '—') + '</td><td><span class="barra"><i style="width:' + (x.expandidos / mx * 100) + '%"></i></span><span class="bn">' + x.expandidos + '</span></td><td>' + x.repetidos + '</td></tr>').join('') + '</tbody></table></div></section>';
+  return h;
+}
+const IC = {
+  ant: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2.5v14H6zM19 5v14l-9.5-7z"/></svg>',
+  prox: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 5H18v14h-2.5zM5 5l9.5 7L5 19z"/></svg>',
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>',
+  pausa: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></svg>',
+  rever: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>',
+  fim: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5l7 7-7 7zM11 5l7 7-7 7zM18.5 5H21v14h-2.5z"/></svg>',
+};
+function rotuloPasso() { const p = passo(); if (!p) return ''; const x = p.k.split('|'); return x[0] + ' · ' + x[1]; }
+function vDock() {
+  const n = S.passos.length;
+  if (n < 2) return '<div class="dock-in"><p class="tr-vazio">Faça uma jogada para ver a execução passo a passo: a linha do código, a explicação e o jogo andam juntos.</p></div>';
+  const tocaIc = S.tocando ? IC.pausa : fim() ? IC.rever : IC.play, tocaTx = S.tocando ? 'Pausar' : fim() ? 'Rever do início' : 'Continuar';
+  return '<div class="dock-in"><div class="tr-btns"><button class="ib" data-a="pl" data-v="ant" aria-label="Passo anterior" title="Passo anterior"' + (S.pi === 0 ? ' disabled' : '') + '>' + IC.ant + '</button>' +
+    '<button class="ib go" data-a="pl" data-v="toca" aria-label="' + tocaTx + '" title="' + tocaTx + '">' + tocaIc + '</button>' +
+    '<button class="ib" data-a="pl" data-v="prox" aria-label="Próximo passo" title="Próximo passo"' + (fim() ? ' disabled' : '') + '>' + IC.prox + '</button>' +
+    '<button class="ib" data-a="pl" data-v="fim" aria-label="Ir para o fim" title="Ir para o fim"' + (fim() ? ' disabled' : '') + '>' + IC.fim + '</button></div>' +
+    '<div class="tr-scrub"><input type="range" id="scrub" min="0" max="' + (n - 1) + '" value="' + S.pi + '" aria-label="Passo da execução"><div class="tr-meta"><b id="passo-n">Passo ' + (S.pi + 1) + ' de ' + n + '</b><span class="tr-fn" id="passo-fn">' + esc(rotuloPasso()) + '</span></div></div>' +
+    '<span class="seg" role="group" aria-label="Velocidade">' + [['lento', 'Lento'], ['normal', 'Normal'], ['rapido', 'Rápido']].map(x => '<button class="' + (S.vel === x[0] ? 'on' : '') + '" data-a="vel" data-v="' + x[0] + '" aria-pressed="' + (S.vel === x[0]) + '">' + x[1] + '</button>').join('') + '</span></div>';
+}
+function vNotas() {
+  const p = S.painel, ps = passo(), temPassos = S.passos.length > 1, pronto = fim();
+  let h = '<div class="col-h"><b>Em linguagem simples</b><span>o que está acontecendo</span></div><div class="pc">';
+  if (temPassos) h += '<div class="agora" aria-live="polite"><h3>Agora · passo ' + (S.pi + 1) + '</h3><p>' + esc(ps.txt) + '</p></div>';
+  if (!temPassos || pronto) h += p.simples.map(s => '<div class="bloco"><h3>' + esc(s[0]) + '</h3><p>' + esc(s[1]) + '</p></div>').join('');
+  else h += '<p class="mut peq">O resumo da jogada aparece quando a execução chegar ao fim.</p>';
+  return h + '</div>';
+}
+function vMaquina() {
+  const t = S.painel.tec, ps = passo(), temPassos = S.passos.length > 1, pronto = fim();
+  const kcod = S.cod || (temPassos ? ps.k : t.foco) || null, ln = temPassos && !S.cod ? linhaDe(ps) : -1;
+  let h = '';
+  if (kcod && COD[kcod]) { const x = kcod.split('|'), arq = x[0].split('/');
+    h += '<div class="m-tab"><span class="f">' + esc(arq[arq.length - 1]) + '</span><span class="fn">' + esc(x[0]) + ' · ' + esc(x[1]) + '</span><span class="st">' + (ln >= 0 ? 'linha ' + (ln + 1) : 'referência') + '</span></div>' +
+      '<div class="scroll"><div class="lns">' + COD[kcod].split('\n').map((l, i) => '<div class="ln' + (i === ln ? ' on' : '') + '"><span class="nl">' + (i === ln ? '▶ ' : '') + (i + 1) + '</span><span class="tx">' + (esc(l) || ' ') + '</span></div>').join('') + '</div></div>' +
+      '<p class="m-note">Trecho de referência em Python escrito para este protótipo. Na versão final, esta área mostra o código do arquivo do projeto.</p>'; }
+  h += '<div class="m-sec"><h3>Conceito em uso</h3><p class="conc">' + esc(t.conceito) + '</p><div class="chips">' + t.chips.map(c => '<span class="chip">' + esc(c) + '</span>').join('') + '</div>' + (t.custo ? '<p>' + esc(t.custo) + '</p>' : '') + '</div>';
+  h += '<div class="m-sec"><h3>Funções desta jogada</h3>';
+  if (!S.chamadas.length) h += '<p class="mut">Faça uma jogada para ver aqui, em ordem, as funções que ela usou.</p>';
+  else h += '<div class="calls">' + S.chamadas.map((c, i) => '<button class="call' + (c.k === kcod ? ' on' : '') + '" data-a="cod" data-k="' + esc(c.k) + '"><span class="ix">' + NUM(i + 1) + '</span><span class="cx"><code><span class="arq">' + esc(c.arq) + ' ·</span> ' + esc(c.fn) + '()</code><span class="mut">' + esc(NOTA[c.k] || '') + (c.n > 1 ? ' · chamada ' + c.n + ' vezes' : '') + '</span></span></button>').join('') + '</div>';
+  h += '</div>';
+  if (t.extra && t.extra.length && pronto) h += '<div class="m-sec"><h3>Valores ao fim da jogada</h3><dl class="kv">' + t.extra.map(x => '<div><dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd></div>').join('') + '</dl></div>';
+  return h;
+}
+function desenhar(semDock) {
+  const telas = { inicio: vInicio, 'fase-1': vF1, 'fase-2': vF2, 'fase-3': vF3, 'fase-4': vF4, 'fase-5': vF5 };
+  document.getElementById('nav').innerHTML = vNav();
+  document.getElementById('selos').innerHTML = vSelos();
+  document.getElementById('jogo').innerHTML = (telas[S.rota] || vInicio)();
+  document.getElementById('notas').innerHTML = vNotas();
+  document.getElementById('maquina').innerHTML = vMaquina();
+  if (semDock) { const a = document.getElementById('passo-n'), b = document.getElementById('passo-fn'); if (a) a.textContent = 'Passo ' + (S.pi + 1) + ' de ' + S.passos.length; if (b) b.textContent = rotuloPasso(); }
+  else document.getElementById('dock').innerHTML = vDock();
+}
+
+/* ===== Eventos ===== */
+function agir(el) {
+  const a = el.dataset.a;
+  if (a === 'ir') return ir(el.dataset.r);
+  if (a === 'cod') { parar(); S.cod = S.cod === el.dataset.k ? null : el.dataset.k; return desenhar(); }
+  if (a === 'vel') { S.vel = el.dataset.v; if (S.tocando) agendar(); return desenhar(); }
+  if (a === 'pl') { const v = el.dataset.v; S.cod = null;
+    if (v === 'ant') { parar(); if (S.pi > 0) S.pi--; }
+    else if (v === 'prox') { parar(); if (!fim()) S.pi++; }
+    else if (v === 'fim') { parar(); S.pi = S.passos.length - 1; }
+    else if (S.tocando) parar(); else { if (fim()) S.pi = 0; S.tocando = true; agendar(); }
+    return desenhar(); }
+  parar(); S.selosAntes = S.selos.slice();
+  if (a === 'f1-ordenar') f1Ordenar();
+  else if (a === 'f1-reset') { resetF1(); rastro(); INTRO['fase-1'](); }
+  else if (a === 'f2') f2Jogar(el.dataset.t);
+  else if (a === 'f2-desfazer') f2Desfazer();
+  else if (a === 'f2-reset') { resetF2(); rastro(); INTRO['fase-2'](); }
+  else if (a === 'f3') f3Mover(el.dataset.d);
+  else if (a === 'f3-desfazer') f3Desfazer();
+  else if (a === 'f3-reset') { resetF3(); rastro(); INTRO['fase-3'](); }
+  else if (a === 'f3-solver') f3Solver(el.dataset.g);
+  else if (a === 'f4') f4Responder(el.dataset.r);
+  else if (a === 'f4-reset') { const avl = S.f4.avl, log = S.f4.log, val = S.f4.val; resetF4(); S.f4.avl = avl; S.f4.log = log; S.f4.val = val; rastro(); INTRO['fase-4'](); }
+  else if (a === 'avl-ins') { const v = parseInt(S.f4.val, 10); if (!isNaN(v)) f4Inserir([v]); }
+  else if (a === 'avl-seq') f4Inserir(el.dataset.s.split(',').map(Number));
+  else if (a === 'avl-reset') { S.f4.avl = new AVL(); S.f4.avl.trace = true; S.f4.log = []; rastro(); INTRO['fase-4'](); }
+  else if (a === 'f5') f5Emitir();
+  desenhar();
+}
+document.addEventListener('click', ev => { const el = ev.target.closest('[data-a]'); if (el && !el.disabled) agir(el); });
+document.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('g[data-a]')) { ev.preventDefault(); agir(ev.target); } });
+document.addEventListener('change', ev => { const c = ev.target.dataset && ev.target.dataset.c; if (c) S.f1[c] = ev.target.value; });
+document.addEventListener('input', ev => { const t = ev.target; if (t.id === 'scrub') { parar(); S.cod = null; S.pi = Number(t.value); desenhar(true); return; } const c = t.dataset && t.dataset.c4; if (c) S.f4[c] = t.value; });
+document.addEventListener('change', ev => { if (ev.target.id === 'scrub') desenhar(); });
+document.addEventListener('keydown', ev => { const tg = ev.target.tagName; if (tg === 'INPUT' || tg === 'SELECT' || tg === 'TEXTAREA' || S.passos.length < 2) return; if (ev.key === 'ArrowRight' && !fim()) { parar(); S.cod = null; S.pi++; desenhar(); } else if (ev.key === 'ArrowLeft' && S.pi > 0) { parar(); S.cod = null; S.pi--; desenhar(); } });
+window.addEventListener('hashchange', () => { const r = location.hash.slice(1); if (r && r !== S.rota && (r === 'inicio' || /^fase-[1-5]$/.test(r))) ir(r); });
+(function () { const r = location.hash.slice(1); S.rota = (r === 'inicio' || /^fase-[1-5]$/.test(r)) ? r : 'inicio'; rastro(); (INTRO[S.rota])(); desenhar(); })();
+</script>
+</body>
+</html>

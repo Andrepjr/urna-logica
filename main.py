@@ -1,8 +1,12 @@
 """Urna Lógica — O Enigma da Eleição de Verídia. Ponto de entrada do jogo.
 
-Uso: python main.py
+Uso:
+    python main.py                               jogo no terminal
+    python main.py --web                         jogo no navegador
+    python main.py --web --seed 7 --porta 8000
 """
 
+import argparse
 import sys
 
 from interface import menu, render
@@ -41,18 +45,42 @@ def menu_principal(progresso: Progresso) -> None:
             return
 
 
+def ler_argumentos() -> argparse.Namespace:
+    """Lê as opções da linha de comando. Sem opções, o jogo abre no terminal."""
+    leitor = argparse.ArgumentParser(description="Urna Lógica - O Enigma da Eleição de Verídia")
+    leitor.add_argument("--web", action="store_true", help="abre o jogo no navegador")
+    leitor.add_argument("--seed", type=int, default=None,
+                        help=f"seed da partida, de 0 a {menu.MAIOR_SEED} (na web, o padrão é {SEED_PADRAO})")
+    leitor.add_argument("--porta", type=int, default=0,
+                        help="porta do servidor web (o padrão é uma porta livre qualquer)")
+    argumentos = leitor.parse_args()
+    if argumentos.seed is not None and not 0 <= argumentos.seed <= menu.MAIOR_SEED:
+        leitor.error(f"--seed deve ficar entre 0 e {menu.MAIOR_SEED}")
+    return argumentos
+
+
 def main() -> None:
-    """Pergunta a seed, cria o progresso da partida e abre o menu."""
+    """Abre a versão web (com --web) ou pergunta a seed e abre o menu do terminal."""
+    argumentos = ler_argumentos()
     # Em terminal com codificação antiga, um caractere sem representação
     # vira "?" em vez de derrubar o jogo.
     sys.stdout.reconfigure(errors="replace")
+    if argumentos.web:
+        # Importado só aqui: quem joga no terminal não carrega o servidor.
+        from interface_web import servidor
+        seed = SEED_PADRAO if argumentos.seed is None else argumentos.seed
+        servidor.iniciar(seed, argumentos.porta)
+        return
     try:
         print(render.titulo("URNA LÓGICA - O Enigma da Eleição de Verídia"))
         print(APRESENTACAO)
-        seed = menu.ler_inteiro(
-            f"\nSeed da partida, de 0 a {menu.MAIOR_SEED} (Enter para {SEED_PADRAO}): ",
-            0, menu.MAIOR_SEED, SEED_PADRAO,
-        )
+        if argumentos.seed is None:
+            seed = menu.ler_inteiro(
+                f"\nSeed da partida, de 0 a {menu.MAIOR_SEED} (Enter para {SEED_PADRAO}): ",
+                0, menu.MAIOR_SEED, SEED_PADRAO,
+            )
+        else:
+            seed = argumentos.seed
         menu_principal(Progresso(seed))
     except (EOFError, KeyboardInterrupt):
         print("\nPartida encerrada.")
