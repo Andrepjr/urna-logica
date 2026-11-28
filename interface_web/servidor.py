@@ -49,7 +49,7 @@ def endereco_de(servidor: ThreadingHTTPServer) -> str:
 
 
 def atender(servidor: ThreadingHTTPServer, abrir_navegador: bool = True) -> None:
-    """Abre o navegador no endereço do servidor e atende até a execução ser interrompida (Ctrl+C)."""
+    """Abre o navegador e atende até o jogador escolher Sair na página ou apertar Ctrl+C."""
     if abrir_navegador:
         webbrowser.open(endereco_de(servidor))
     try:
@@ -89,7 +89,14 @@ class _Atendente(BaseHTTPRequestHandler):
             # O corpo é lido antes de qualquer resposta: responder com dados ainda
             # por ler faz o sistema derrubar a conexão em vez de entregar a resposta.
             corpo = self._ler_corpo()
-            if urlparse(self.path).path != "/api/acao":
+            caminho = urlparse(self.path).path
+            if caminho == "/api/sair":
+                self._json(200, {"mensagem": "Partida encerrada. Você já pode fechar esta aba."})
+                # Cada requisição roda em uma thread própria; por isso esta pode pedir
+                # ao laço de atendimento que pare e esperar por ele sem travar.
+                self.server.shutdown()
+                return
+            if caminho != "/api/acao":
                 self._json(404, {"erro": "rota não encontrada"})
                 return
             self._json(200, api.executar_acao(self.sessao, corpo))

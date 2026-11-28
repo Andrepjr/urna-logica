@@ -1,5 +1,6 @@
 """Testes de interface_web/api.py e do servidor HTTP, sem navegador."""
 
+import dataclasses
 import json
 import threading
 import unittest
@@ -43,6 +44,40 @@ class TestEstadoDoJogo(unittest.TestCase):
 
     def test_estado_vira_json(self):
         json.dumps(api.estado_do_jogo(Sessao(7)))
+
+    def test_instrucoes_falam_de_todas_as_fases_e_do_menu(self):
+        instrucoes = api.estado_do_jogo(Sessao(2042))["instrucoes"]
+        titulos = " | ".join(bloco["titulo"] for bloco in instrucoes)
+        for assunto in ("Fase 1", "Fase 2", "Fase 3", "Fase 4", "Fase 5", "Resolver", "Resultados", "Sair"):
+            self.assertIn(assunto, titulos)
+        for bloco in instrucoes:
+            self.assertGreater(len(bloco["texto"]), 40)
+
+
+class TestResultados(unittest.TestCase):
+
+    def test_partida_nova_nao_tem_selo_reinicio_nem_historico(self):
+        resultados = api.estado_do_jogo(Sessao(2042))["resultados"]
+        self.assertEqual([fase["numero"] for fase in resultados["fases"]], [1, 2, 3, 4, 5])
+        self.assertEqual(resultados["fases"][0]["nome"], "O Arquivo Embaralhado")
+        self.assertTrue(all(not fase["selo"] and fase["reinicios"] == 0 for fase in resultados["fases"]))
+        self.assertFalse(resultados["cofre_aberto"])
+        self.assertEqual(resultados["historico"], [])
+
+    def test_selo_reinicio_e_historico_aparecem_depois_das_jogadas(self):
+        sessao = Sessao(2042)
+        ordenar(sessao, "completo", "merge")
+        acao(sessao, 1, "reiniciar")
+        acao(sessao, 3, "mover", destino="B")
+        acao(sessao, 3, "mover", destino="E")           # bloqueado: não entra no histórico
+        resultados = api.estado_dos_resultados(sessao)
+        self.assertEqual([fase["selo"] for fase in resultados["fases"]], [True, False, False, False, False])
+        self.assertEqual([fase["reinicios"] for fase in resultados["fases"]], [1, 0, 0, 0, 0])
+        self.assertFalse(resultados["cofre_aberto"])
+        self.assertEqual(resultados["historico"], list(sessao.progresso.historico()))
+        self.assertIn("Fase 1: selo conquistado", resultados["historico"])
+        self.assertIn("Fase 1: fase reiniciada", resultados["historico"])
+        self.assertEqual(resultados["historico"][-1], "Fase 3: mover para B")
 
 
 class TestOrdenar(unittest.TestCase):
@@ -227,6 +262,34 @@ class TestMapa(unittest.TestCase):
         self.assertEqual(resposta["estado"]["solver"]["caminho"], list("ABABDEF"))
         self.assertEqual(resposta["estado"]["solver"]["expandidos"], 18)
 
+    def test_solver_devolve_o_tempo_e_a_arvore_de_busca(self):
+        for algoritmo, caminho in (("bfs", list("ABDEF")), ("dfs", list("ABABDEF"))):
+            with self.subTest(algoritmo=algoritmo):
+                resposta = acao(Sessao(2042), 3, "solver", algoritmo=algoritmo)
+                solver = resposta["estado"]["solver"]
+                self.assertGreater(solver["tempo_ms"], 0.0)
+                arvore = solver["arvore"]
+                expandidos = [linha for linha in arvore if not linha["repetido"]]
+                repetidos = [linha for linha in arvore if linha["repetido"]]
+                self.assertEqual(len(expandidos), solver["expandidos"])
+                self.assertEqual(len(repetidos), solver["repetidos"])
+                # A raiz é o estado inicial; o caminho marcado é o caminho do solver, um nível por passo.
+                self.assertEqual((arvore[0]["rotulo"], arvore[0]["nivel"]), ("A/6", 0))
+                marcados = [linha for linha in arvore if linha["caminho"]]
+                self.assertEqual([linha["rotulo"][0] for linha in marcados], caminho)
+                self.assertEqual([linha["nivel"] for linha in marcados], list(range(len(caminho))))
+                # Nenhuma linha fica mais de um nível abaixo da anterior.
+                for anterior, linha in zip(arvore, arvore[1:]):
+                    self.assertLessEqual(linha["nivel"], anterior["nivel"] + 1)
+
+    def test_solver_sem_solucao_devolve_arvore_sem_caminho_marcado(self):
+        sessao = Sessao(2042)
+        sessao.mapa = dataclasses.replace(sessao.mapa, energia_inicial=3)
+        solver = acao(sessao, 3, "solver", algoritmo="bfs")["estado"]["solver"]
+        self.assertIsNone(solver["caminho"])
+        self.assertEqual(len([linha for linha in solver["arvore"] if not linha["repetido"]]), solver["expandidos"])
+        self.assertFalse(any(linha["caminho"] for linha in solver["arvore"]))
+
     def test_solver_nao_move_o_jogador_nem_da_selo(self):
         sessao = Sessao(2042)
         resposta = acao(sessao, 3, "solver", algoritmo="bfs")
@@ -410,7 +473,7 @@ class TestFonte(unittest.TestCase):
 
     def test_devolve_o_codigo_real_da_funcao(self):
         fonte = api.ler_fonte("algoritmos/ordenacao.py", "bubble_sort")
-        self.assertEqual(sorted(fonte), ["arquivo", "funcao", "linha_inicial", "linhas"])
+        self.assertEqual(sorted(fonte), ["arquivo", "cores", "funcao", "linha_inicial", "linhas"])
         self.assertTrue(fonte["linhas"][0].startswith("def bubble_sort("))
         with open("algoritmos/ordenacao.py", encoding="utf-8") as arquivo:
             reais = arquivo.read().splitlines()
@@ -536,6 +599,42 @@ class TestServidorHttp(unittest.TestCase):
         self.assertEqual(self.pedir("/api/nada")[0], 404)
         self.assertEqual(self.pedir("/api/nada", b"{}")[0], 404)
         self.assertEqual(self.pedir("/api/jogo")[0], 200)
+
+
+class TestSair(unittest.TestCase):
+    """Sair na página desliga o servidor: usa um servidor só para este teste."""
+
+    def test_sair_responde_e_encerra_o_atendimento(self):
+        servidor = criar_servidor(2042)
+        base = endereco_de(servidor).rstrip("/")
+        linha = threading.Thread(target=servidor.serve_forever, daemon=True)
+        linha.start()
+        try:
+            pedido = urllib.request.Request(base + "/api/sair", data=b"{}")
+            with urllib.request.urlopen(pedido, timeout=10) as resposta:
+                self.assertEqual(resposta.status, 200)
+                self.assertIn("Partida encerrada", json.loads(resposta.read())["mensagem"])
+            linha.join(timeout=5)
+            self.assertFalse(linha.is_alive())      # serve_forever terminou
+        finally:
+            servidor.server_close()
+        with self.assertRaises(OSError):
+            urllib.request.urlopen(base + "/api/jogo", timeout=3)
+
+    def test_sair_so_por_post(self):
+        servidor = criar_servidor(2042)
+        base = endereco_de(servidor).rstrip("/")
+        linha = threading.Thread(target=servidor.serve_forever, daemon=True)
+        linha.start()
+        try:
+            with self.assertRaises(urllib.error.HTTPError) as contexto:
+                urllib.request.urlopen(base + "/api/sair", timeout=10)
+            self.assertEqual(contexto.exception.code, 404)
+            self.assertTrue(linha.is_alive())       # um GET não desliga o jogo
+        finally:
+            servidor.shutdown()
+            servidor.server_close()
+            linha.join(timeout=5)
 
 
 if __name__ == "__main__":

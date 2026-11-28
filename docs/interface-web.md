@@ -85,9 +85,10 @@ Tudo em JSON, UTF-8.
 | Rota | O que faz |
 | --- | --- |
 | `GET /` e `GET /static/...` | Arquivos estáticos. Recusar caminhos fora de `static/`. |
-| `GET /api/jogo` | Estado completo da partida: seed, selos e o estado de cada fase. |
+| `GET /api/jogo` | Estado completo da partida: seed, selos, o estado de cada fase, os textos das Instruções e os Resultados (selo e reinícios de cada fase, cofre e histórico de ações). |
 | `POST /api/acao` | Executa uma ação e devolve o resultado com os passos. |
-| `GET /api/fonte?funcao=<nome qualificado>&arquivo=<caminho relativo>` | Código-fonte real de uma função: `{arquivo, funcao, linha_inicial, linhas: [...]}`. Só aceita arquivos dentro do projeto. |
+| `POST /api/sair` | Encerra a partida: responde com uma mensagem e desliga o servidor. |
+| `GET /api/fonte?funcao=<nome qualificado>&arquivo=<caminho relativo>` | Código-fonte real de uma função: `{arquivo, funcao, linha_inicial, linhas: [...], cores: [...]}`. `cores` traz cada linha dividida em pedaços `[texto, tipo]`, para o realce de sintaxe (seção 11). Só aceita arquivos dentro do projeto. |
 
 Corpo de `POST /api/acao`: `{"fase": 1, "tipo": "ordenar", "params": {"criterio": "completo", "algoritmo": "bubble"}}`.
 
@@ -176,3 +177,15 @@ A suíte inteira precisa continuar verde.
 - Layout e comportamento equivalentes ao protótipo, conferidos lado a lado.
 - `git diff` não mostra alteração em `estruturas/`, `algoritmos/`, `modelo/` nem `jogo/`, exceto a correção da seção 7.
 - Suíte de testes verde, incluindo os quatro arquivos novos.
+
+## 11. Menu inicial, tempo do solver e árvore de busca (acréscimo de 28/11/2026)
+
+Acrescentado depois da validação contra o enunciado, para a versão web cobrir sozinha o RF01, o RF10 e a seção 9.2, que antes só o terminal cobria.
+
+- **Menu inicial (RF01).** A tela Início mostra as cinco opções do enunciado: Jogar (abre a Fase 1), Resolver (abre a Fase 3 já no Solver), Instruções, Resultados e Sair.
+- **Instruções.** Os textos vêm de `resumos.instrucoes()`. São próprios da web porque falam de cliques e da barra de execução; o terminal tem os seus em `interface/menu.py`.
+- **Resultados.** `api.estado_dos_resultados` lê o mesmo `Progresso` do terminal: selo e reinícios de cada fase, Cofre de Verificação e histórico de ações. A página pede `GET /api/jogo` de novo ao abrir a tela.
+- **Sair.** A tela pede confirmação. `POST /api/sair` responde e chama `shutdown()` do servidor; `main.py` avisa no terminal que a partida foi encerrada pela página.
+- **Tempo do solver (RF10).** A gravação dos passos deixa a busca mais lenta, então o tempo mostrado vem de uma segunda execução do mesmo `resolver`, sem gravação.
+- **Árvore de busca (9.2).** `narracao.serializar_arvore_de_busca` transforma o `ResultadoBusca` em uma lista de linhas (rótulo, nível, se está no caminho, se é repetido). A página só aplica o recuo de cada nível.
+- **Cores do código.** `realce.colorir` usa o `tokenize` da biblioteca padrão para dividir cada linha em pedaços `[texto, tipo]` (palavra-chave, texto, comentário, número, nome de função etc.). A página só escolhe a classe CSS `t-<tipo>` de cada pedaço. Juntando os pedaços de uma linha, o resultado é sempre a linha original; um teste confere isso em todos os arquivos `.py` do projeto.

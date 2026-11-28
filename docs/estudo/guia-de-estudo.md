@@ -198,7 +198,7 @@ Se a professora apontar para uma linha, estes são os recursos da linguagem que 
 | DFS | [`dfs_recursiva`](../../algoritmos/busca.py#L128) e [`dfs_iterativa`](../../algoritmos/busca.py#L91) | idem |
 | Árvore de busca | campo `arvore` de [`ResultadoBusca`](../../algoritmos/busca.py#L29); desenhada por [`desenhar_arvore_de_busca`](../../interface/render.py#L231) | [tests/test_render.py](../../tests/test_render.py) |
 | Árvore AVL | [estruturas/avl.py](../../estruturas/avl.py); controle de visitados do solver | [tests/test_avl.py](../../tests/test_avl.py) |
-| Testes e complexidade | pasta `tests/` (373 testes) e capítulo 8 deste guia | `python -m unittest discover -s tests` |
+| Testes e complexidade | pasta `tests/` (522 testes) e capítulo 8 deste guia | `python -m unittest discover -s tests` |
 | Modularização e interface | as camadas da seção 0.3 | — |
 
 ---
@@ -2591,7 +2591,7 @@ Respondam com o que vocês realmente fizeram. Os fatos sobre a ferramenta estão
 
 ### 10.1 Antes do dia
 
-- [ ] Rodar `python -m unittest discover -s tests` e ver "OK" com 373 testes.
+- [ ] Rodar `python -m unittest discover -s tests` e ver "OK" com 522 testes.
 - [ ] Jogar as cinco fases no PowerShell pelo menos uma vez. O roteiro de teclas está em [docs/revisao/RESUMO.md](../revisao/RESUMO.md).
 - [ ] Refazer no papel: uma ordenação de 5 números com cada algoritmo (seções 2.4 a 2.6), a BFS e a DFS no grafo de 6 vértices (seções 4.3 e 4.5) e a inserção de 10, 20, 30 na AVL (seção 6.4).
 - [ ] Cada pessoa do grupo conseguir responder as perguntas do capítulo que vai apresentar.
@@ -2609,7 +2609,7 @@ Respondam com o que vocês realmente fizeram. Os fatos sobre a ferramenta estão
 | 6 | Resolver com BFS e com DFS | mesma busca, fila ou pilha; caminhos diferentes; os repetidos barrados pela AVL | [algoritmos/busca.py](../../algoritmos/busca.py), [jogo/fase3.py](../../jogo/fase3.py) |
 | 7 | Fase 4: os três pares | a chave do estado; a AVL recusa a duplicata; o desenho com altura e FB | [estruturas/avl.py](../../estruturas/avl.py) |
 | 8 | Fase 5: relatório antes (inconsistente) e depois (consistente); opção 6 (tabela BFS × DFS); opção 7 (árvore de busca) | o relatório é calculado; comparação em dois cenários | [jogo/fase5.py](../../jogo/fase5.py) |
-| 9 | `python -m unittest discover -s tests` | 373 testes; os tipos de teste | [tests/](../../tests/) |
+| 9 | `python -m unittest discover -s tests` | 522 testes; os tipos de teste | [tests/](../../tests/) |
 | 10 | as tabelas de `dados-para-relatorio.md` | Bubble × Merge × Quick; com e sem AVL | [docs/revisao/dados-para-relatorio.md](../revisao/dados-para-relatorio.md) |
 
 ### 10.3 Como provocar cada feedback de erro
@@ -2752,6 +2752,7 @@ Abrir: `python main.py --web`. Arquivos em [interface_web/](../../interface_web/
 | [gravador.py](../../interface_web/gravador.py) | o "espião": usa `sys.settrace` para saber cada linha executada durante a jogada |
 | [narracao.py](../../interface_web/narracao.py) | as regras "quando a função X estiver na linha que contém Y, diga esta frase" |
 | [resumos.py](../../interface_web/resumos.py) | os textos de resumo de cada jogada |
+| [realce.py](../../interface_web/realce.py) | divide cada linha de código em pedaços com tipo, para a página colorir |
 | [static/app.js](../../interface_web/static/app.js) | desenha a página; não decide nenhuma regra de jogo |
 
 **Como a gravação funciona**
@@ -2761,6 +2762,25 @@ Abrir: `python main.py --web`. Arquivos em [interface_web/](../../interface_web/
 3. A cada linha, ele procura uma regra em `narracao.py` para aquela função e aquele trecho de texto. Se achar, anota um passo: arquivo, função, número real da linha, a frase e os dados para o desenho.
 4. A regra casa pelo **texto** da linha, não pelo número. Um teste confere que todo trecho ainda existe no código: se alguém editar a função e apagar a linha, o teste avisa.
 5. O aviso chega **antes** de a linha rodar. Para mostrar o efeito da linha (uma troca, uma inserção), a regra é do tipo "depois": o gravador segura o passo e o completa no aviso seguinte.
+
+**O menu inicial na web**
+
+A tela Início tem as mesmas cinco opções do terminal, que o enunciado pede (RF01):
+
+| Opção | O que faz | De onde vêm os dados |
+| --- | --- | --- |
+| Jogar | abre a Fase 1 | - |
+| Resolver | abre a Fase 3 já na parte do Solver | - |
+| Instruções | mostra o que cada fase pede | `resumos.instrucoes()` |
+| Resultados | selos, reinícios de cada fase, cofre e histórico de ações | `api.estado_dos_resultados`, que lê o mesmo `Progresso` do terminal |
+| Sair | pede confirmação e desliga o servidor | `POST /api/sair` em `servidor.py` |
+
+**O que o Solver mostra na web**
+
+Além do caminho, do custo e dos estados, ele mostra o **tempo** e a **árvore de busca**.
+
+- O tempo vem de uma segunda execução do mesmo solver, sem o "espião" ligado. Com o espião, cada linha executada gera um aviso, e a busca fica muito mais lenta do que é de verdade.
+- A árvore de busca é a mesma do terminal. O resultado da busca guarda só "quem é o pai de cada estado". A função `serializar_arvore_de_busca` inverte isso (monta a lista de filhos de cada estado) e devolve uma linha por estado, com o nível. A página só recua cada linha conforme o nível.
 
 **Perguntas prováveis**
 
@@ -2782,6 +2802,26 @@ Não. As regras de narração só leem as variáveis; nunca alteram. Há testes 
 <details><summary>Por que o solver não mostra cada regra aplicada?</summary>
 
 Porque seriam milhares de passos. No solver o gravador narra só as linhas da busca (`bfs` e `_visitar`); as regras do mapa rodam normalmente, sem virar passo. A lista de funções chamadas continua completa.
+</details>
+
+<details><summary>Por que o tempo do solver na web é medido em uma segunda execução?</summary>
+
+Porque a primeira execução roda com o `sys.settrace` ligado, para gravar os passos. Isso deixa a busca bem mais lenta, e o tempo medido seria o do espião, não o do algoritmo. A segunda execução chama a mesma função `resolver`, com uma AVL nova e sem gravação, e é dela o tempo mostrado.
+</details>
+
+<details><summary>O que acontece quando alguém clica em Sair na página?</summary>
+
+A página manda `POST /api/sair`. O servidor responde "Partida encerrada" e chama `shutdown()`, que faz o laço `serve_forever` parar. O `main.py` então imprime o aviso no terminal e o programa termina. Como a partida fica só na memória, os selos se perdem; por isso a tela pede confirmação antes.
+</details>
+
+<details><summary>Como o código aparece colorido na tela? Usaram alguma biblioteca?</summary>
+
+Nenhuma de fora. O Python traz o módulo `tokenize`, que separa um código em "palavras" (tokens) e diz o que cada uma é: nome, número, texto, comentário ou operador. A função `colorir`, em `interface_web/realce.py`, dá um tipo a cada token (por exemplo, `def` é palavra-chave, `len` é função embutida) e devolve cada linha em pedaços `[texto, tipo]`. O JavaScript só coloca cada pedaço em uma cor. Um teste junta os pedaços de todos os arquivos do projeto e confere que o resultado é igual ao arquivo original, então a cor nunca altera o código mostrado.
+</details>
+
+<details><summary>A árvore de busca da web é montada em JavaScript?</summary>
+
+Não. O Python monta a lista de linhas (rótulo, nível, se está no caminho, se é repetido) e o JavaScript só desenha cada linha com o recuo do nível. A mesma montagem existe em `interface/render.py` para o terminal; as duas partem do mesmo `ResultadoBusca`.
 </details>
 
 Explicação detalhada, com perguntas de verificação: `docs/revisao/incremento-8b.md` e `incremento-8c.md`. A especificação está em `docs/interface-web.md`.

@@ -26,7 +26,8 @@ Sobe um servidor local e abre o navegador com o mesmo jogo em três colunas: o j
 
 - `python main.py --web --seed 7` escolhe a seed.
 - `python main.py --web --porta 8000` fixa a porta (o padrão é uma porta livre qualquer).
-- `Ctrl+C` na janela do terminal encerra o servidor.
+- A tela Início tem o mesmo menu do terminal: Jogar, Resolver, Instruções, Resultados e Sair.
+- Sair, na página, encerra a partida e desliga o servidor. `Ctrl+C` na janela do terminal faz o mesmo.
 
 ## Como testar
 

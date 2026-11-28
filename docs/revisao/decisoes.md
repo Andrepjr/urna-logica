@@ -283,3 +283,18 @@ Cada item diz o que foi decidido, por quê e como trocar. As duas primeiras fora
 - **O que:** `ler_inteiro` aceita só o que `int()` consegue converter (o caractere `²` derrubava o jogo); `--porta` é conferida entre 0 e 65535 e porta ocupada vira mensagem; o benchmark recusa seed que não é número; a API recusa `fase` e `tipo` de tipo errado; o servidor responde 400 a JSON aninhado demais e a corpo grande demais, e 405 a PUT, DELETE e PATCH.
 - **Limite conhecido:** corpo acima de 1 MB não é lido; o servidor fecha a conexão sem responder. O navegador nunca manda isso (uma ação tem poucas dezenas de bytes) e o servidor continua atendendo normalmente depois.
 - **Por quê:** o enunciado pede tratamento de entradas inválidas. Todos esses casos foram achados com entradas aleatórias e ganharam teste de regressão.
+
+### D49. Versão web completa em relação ao enunciado
+
+- **O que:** a web ganhou o menu inicial do RF01 (Jogar, Resolver, Instruções, Resultados e Sair), o tempo do solver (RF10) e a árvore de busca (seção 9.2). Antes, esses três itens só existiam no terminal.
+- **Por quê:** o enunciado aceita interface de texto ou web, mas a professora pode jogar só pelo navegador. Decisão do aluno em 28/11/2026.
+- **Tempo do solver:** medido em uma segunda execução sem gravação, porque o `sys.settrace` deixa a busca mais lenta e o número gravado não representaria o algoritmo.
+- **Árvore de busca:** a montagem (filhos de cada estado, repetidos e caminho) aparece duas vezes, em `interface/render.py` para o texto do terminal e em `interface_web/narracao.py` para a página. São duas formas de desenhar o mesmo `ResultadoBusca`; uma interface não importa da outra, como manda a arquitetura.
+- **Sair:** desliga o servidor de verdade. Como a partida fica só em memória, a tela pede confirmação antes.
+
+### D50. Código colorido no painel "Por dentro do código"
+
+- **O que:** o painel de código da web passou a ter realce de sintaxe. O módulo novo `interface_web/realce.py` classifica cada pedaço de cada linha, e o CSS dá a cor.
+- **Como:** com o `tokenize`, o módulo da biblioteca padrão que o próprio Python usa para separar o código em tokens. Nenhuma biblioteca externa e nenhuma regra escrita em JavaScript.
+- **Garantia:** as cores não podem mudar o texto. Juntando os pedaços, volta a linha original; se algo sair do esperado, a linha é mostrada inteira, sem cor.
+- **Por quê:** pedido do aluno em 28/11/2026, para o painel parecer um editor de código.

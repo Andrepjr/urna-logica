@@ -4,7 +4,7 @@
   --paper:#F1F3EE; --sheet:#FBFCF9; --ink:#12201C; --mut:#4A5A54; --rule:#C8CFC6; --rule-2:#DDE2DA;
   --blue:#2438B8; --blue-soft:#DEE3FA; --ok:#0F6B46; --ok-soft:#DCEFE3; --no:#B3261E; --no-soft:#F8E1DD;
   --amber:#E9A91F; --amber-soft:#FBEFC8; --amber-ink:#7A5200; --seq:#A0540A; --aut:#0B6E7A;
-  --m-bg:#0E1412; --m-2:#151C19; --m-rule:#26322D; --m-ink:#E3EAE5; --m-mut:#94A39C; --m-on:#3B3212;
+  --m-bg:#252A28; --m-2:#2E3432; --m-rule:#414A46; --m-ink:#E3EAE5; --m-mut:#A3B0AA; --m-on:#453B17;
   --z1:#CFDAFB; --z2:#C4E9D6; --z3:#FBE3A6; --z4:#F4C9D6; --z5:#DCD3F4;
   --display:"Archivo","Arial Narrow",Arial,sans-serif; --sans:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
 }
@@ -151,6 +151,13 @@ table.lote tr.fora td{opacity:.38}
 .sit{border:1.5px solid var(--ink);padding:12px;display:flex;flex-direction:column;gap:2px;background:var(--paper)}.sit b{font-size:14px}.sit span{font-family:var(--mono);font-size:12.5px}
 .sit.foco{background:var(--amber-soft);box-shadow:0 0 0 3px var(--amber)}
 .log{padding-left:18px;font-family:var(--mono);font-size:12px;color:var(--mut)}
+ol.log{padding-left:36px;line-height:1.7}
+/* Árvore de busca do solver: uma linha por estado; o recuo (margem) vem do nível. */
+.busca{list-style:none;padding:0;font-family:var(--mono);font-size:12.5px;line-height:1.75;min-width:max-content}
+.busca li{border-left:2px solid var(--rule);padding:0 8px;white-space:nowrap}
+.busca li.cam{border-left-color:var(--ok);background:var(--ok-soft);font-weight:700}
+.busca li.rep{color:var(--mut);text-decoration:line-through}
+.busca li .mut{display:inline-block;margin-left:6px;font-size:10.5px;font-weight:400;letter-spacing:.06em;text-transform:uppercase}
 .checks{list-style:none;padding:0;display:flex;flex-direction:column}
 .checks li{display:flex;gap:14px;align-items:baseline;padding:10px 4px;border-bottom:1px solid var(--rule)}
 .checks b{flex:0 0 84px;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase}.checks .sim b{color:var(--ok)}.checks .nao b{color:var(--no)}
@@ -174,10 +181,16 @@ table.lote tr.fora td{opacity:.38}
 .m-tab .st{margin-left:auto;padding:10px 16px;font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--amber);white-space:nowrap}
 .lns{padding:12px 0;min-width:max-content}
 .ln{display:flex;font-family:var(--mono);font-size:12.5px;line-height:1.7;color:var(--m-ink);white-space:pre;padding-right:16px;border-left:3px solid transparent}
-.ln .nl{flex:0 0 44px;text-align:right;padding-right:14px;color:#5E6F68;user-select:none}
+.ln .nl{flex:0 0 44px;text-align:right;padding-right:14px;color:#84938C;user-select:none}
 .ln.on{background:var(--m-on);border-left-color:var(--amber)}
 .ln.on .nl{color:var(--amber);font-weight:700}
 .ln.on .tx{color:#FFF3C9}
+/* Cores do código, uma por tipo de pedaço (os tipos vêm de interface_web/realce.py). */
+.t-pc{color:#C9A2F2}.t-const{color:#7FB6F5}
+.t-def{color:#F2D27A;font-weight:700}.t-cha{color:#E9DDA6}.t-emb{color:#6FD0D6}
+.t-eu{color:#9FC8F0;font-style:italic}
+.t-str{color:#EFA982}.t-num{color:#BFE0A8}.t-op{color:#9FB0A9}
+.t-doc,.t-com{color:#84AD92;font-style:italic}
 .m-sec{padding:16px 18px 0;display:flex;flex-direction:column;gap:8px}
 .m-sec h3{color:var(--m-mut)}
 .m-sec p{color:var(--m-ink);font-size:14px}

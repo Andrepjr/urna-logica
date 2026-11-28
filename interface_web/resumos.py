@@ -39,6 +39,58 @@ def _bloco(titulo: str, texto: str) -> dict:
     return {"titulo": titulo, "texto": texto}
 
 
+def instrucoes() -> list[dict]:
+    """Textos da tela de Instruções da versão web, um bloco por assunto."""
+    return [
+        _bloco("Sua missão",
+               "Você é Analista de Integridade de Dados da Comissão Independente de Verificação de "
+               "Verídia, uma cidade fictícia. Uma falha de sincronização embaralhou registros e espalhou "
+               "evidências. Recupere os cinco selos de auditoria, um por fase. Nada aqui se refere a "
+               "eleições reais."),
+        _bloco("Como jogar",
+               "Escolha uma fase na barra do alto e clique nos botões da tela. Cada fase pode ser "
+               "reiniciada sem perder os selos das outras. A seed da partida aparece no alto, ao lado "
+               "dos selos: a mesma seed repete os mesmos dados."),
+        _bloco("A barra de execução",
+               "Depois de cada jogada, a barra de baixo repete o que o programa fez, passo a passo. A "
+               "coluna do meio explica em linguagem simples e a da direita acende a linha do código. "
+               "Use Pausar, Anterior, Próximo e Ir para o fim."),
+        _bloco("Fase 1 - O Arquivo Embaralhado",
+               "Um lote de 12 registros chega fora de ordem. Escolha um critério de ordenação e um "
+               "algoritmo (Bubble, Merge ou Quick Sort). O lote é aceito quando fica ordenado por zona, "
+               "depois seção, depois horário, sem perder nem duplicar registro. Se for recusado, o jogo "
+               "mostra o primeiro ponto fora de ordem."),
+        _bloco("Fase 2 - A Central de Triagem",
+               "Seis evidências esperam em uma fila. Leve todas as CONFERIDAS para a lista de custódia "
+               "em ordem crescente de lacre. Você pode consultar a frente da fila, aceitar, reter em uma "
+               "pilha de 2 lugares, recuperar o topo da pilha e descartar as DIVERGENTES. Toda ação "
+               "válida pode ser desfeita. Uma jogada recusada não altera nada e o jogo diz o motivo."),
+        _bloco("Fase 3 - O Mapa das Seções",
+               "Saia da Central de Auditoria e chegue ao Centro de Validação clicando nos locais "
+               "vizinhos. Cada movimento gasta 1 de energia. Passagens tracejadas têm porta e só abrem "
+               "depois que você coleta a pista certa, entrando no local que a guarda. Dá para desfazer "
+               "movimentos e reiniciar a fase."),
+        _bloco("Resolver",
+               "Na Fase 3, o Solver procura o caminho sozinho, com BFS ou DFS, usando as mesmas regras "
+               "do modo manual. Ele mostra o caminho, o custo, os estados explorados, o tempo e a "
+               "árvore de busca."),
+        _bloco("Fase 4 - O Cofre dos Estados",
+               "O jogo mostra pares de situações do mapa e pergunta se são o mesmo estado. Um estado é "
+               "posição, pistas, portas e energia; o caminho que levou até ele não conta. Acerte os "
+               "três pares. O laboratório da AVL, na mesma tela, não vale selo."),
+        _bloco("Fase 5 - A Auditoria Final",
+               "O relatório de encerramento confere, pelas regras, o que você fez nas Fases 1, 2 e 3: o "
+               "lote ordenado, a custódia completa e o caminho até o Centro de Validação. Ele também "
+               "compara BFS e DFS em cenários com energia diferente."),
+        _bloco("Resultados e Cofre de Verificação",
+               "A tela de Resultados mostra os selos, os reinícios de cada fase e o histórico de ações "
+               "da partida. O Cofre de Verificação abre quando os cinco selos estiverem reunidos."),
+        _bloco("Sair",
+               "Sair encerra a partida e desliga o servidor do jogo. Os selos e o histórico não são "
+               "guardados: para jogar de novo, rode python main.py --web outra vez."),
+    ]
+
+
 def introducoes() -> dict:
     """Painéis mostrados ao abrir cada tela, antes de qualquer jogada."""
     intros = {
@@ -367,6 +419,7 @@ def do_solver(algoritmo: str, solver: dict) -> tuple[list[dict], dict]:
             ["Repetidos barrados pela AVL", solver["repetidos"]],
             ["Maior tamanho da fila" if largura else "Maior profundidade da recursão", solver["max_fronteira"]],
             ["Altura final da AVL", solver["altura_avl"]],
+            ["Tempo, medido sem a gravação dos passos", f"{solver['tempo_ms']:.3f} ms"],
             ["Rotações", f"LL {rotacoes['LL']} · RR {rotacoes['RR']} · LR {rotacoes['LR']} · RL {rotacoes['RL']}"],
         ],
         "foco": FOCO_BFS if largura else FOCO_DFS,

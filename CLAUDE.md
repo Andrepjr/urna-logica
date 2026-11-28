@@ -33,7 +33,7 @@ urna_logica/
 ├── algoritmos/   ordenacao.py  busca.py
 ├── jogo/         regras_triagem.py  regras_mapa.py  fase1..5.py  progresso.py
 ├── interface/    menu.py  render.py
-├── interface_web/  servidor.py  api.py  sessao.py  gravador.py  narracao.py  resumos.py
+├── interface_web/  servidor.py  api.py  sessao.py  gravador.py  narracao.py  resumos.py  realce.py
 │   └── static/   index.html  estilo.css  app.js
 ├── dados/        gerador.py  carregador.py  triagem.json  mapa_veridia.json
 ├── metricas/     benchmark.py  resultados/

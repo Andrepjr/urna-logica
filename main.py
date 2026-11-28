@@ -80,9 +80,10 @@ def main() -> None:
             sys.exit(1)
         print(f"Urna Lógica na web, seed {seed}.")
         print(f"Abra no navegador: {servidor.endereco_de(servidor_web)}")
-        print("Para encerrar, aperte Ctrl+C nesta janela.")
+        print("Para encerrar, escolha Sair na página ou aperte Ctrl+C nesta janela.")
         try:
             servidor.atender(servidor_web)
+            print("Partida encerrada pela página. Até a próxima auditoria.")
         except KeyboardInterrupt:
             print("\nServidor encerrado.")
         return

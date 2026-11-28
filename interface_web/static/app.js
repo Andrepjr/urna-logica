@@ -9,6 +9,9 @@ const VELS = { lento: 650, normal: 260, rapido: 80 };
 const S = {
   rota: 'inicio', seed: null, selos: [false, false, false, false, false], selosAntes: null,
   intros: {}, f1: null, f2: null, f3: null, f4: null, f5: null,
+  instrucoes: [],     // blocos de texto da tela de Instruções
+  resultados: null,   // selos, reinícios e histórico, para a tela de Resultados
+  encerrado: null,    // mensagem do servidor depois de Sair; a partir daí a página não joga mais
   escolha: { criterio: 'zona', algoritmo: 'bubble', numero: '40' },
   painel: { resumo: [], tecnico: { conceito: '', chips: [], custo: null, valores: [], chamadas: [] } },
   passos: [], pi: 0, tocando: false, vel: 'normal', timer: null,
@@ -32,6 +35,7 @@ async function pedir(caminho, corpo) {
 async function carregarJogo() {
   const jogo = await pedir('/api/jogo');
   S.seed = jogo.seed; S.selos = jogo.selos; S.intros = jogo.intros; S.f1 = jogo.fases['1']; S.f2 = jogo.fases['2']; S.f3 = jogo.fases['3']; S.f4 = jogo.fases['4']; S.f5 = jogo.fases['5'];
+  S.instrucoes = jogo.instrucoes; S.resultados = jogo.resultados;
   document.getElementById('lote-id').textContent = 'lote ' + jogo.seed;
 }
 async function acao(fase, tipo, params) {
@@ -83,15 +87,20 @@ function agendar() {
     desenhar();
   }, atraso());
 }
-function ir(rota) {
+/* `alvo` é opcional: o id de uma parte da tela para onde rolar (o Solver, na Fase 3). */
+function ir(rota, alvo) {
   S.rota = rota; S.aviso = null; S.msg = null;
   const intro = S.intros[rota] || S.intros.inicio;
   painel(intro.resumo, Object.assign({ chamadas: [] }, intro.tecnico), []);
   desenhar();
   try { history.replaceState(null, '', '#' + rota); } catch (e) { location.hash = rota; }
   window.scrollTo(0, 0);
+  const parte = alvo ? document.getElementById(alvo) : null;
+  if (parte) parte.scrollIntoView();
+  /* Os resultados mudam a cada jogada: ao abrir a tela, pede ao servidor os dados de agora. */
+  if (rota === 'resultados') carregarJogo().then(() => desenhar()).catch(erro => { S.aviso = 'Não foi possível falar com o servidor: ' + erro.message; desenhar(); });
 }
-const rotaValida = r => r === 'inicio' || /^fase-[1-5]$/.test(r);
+const rotaValida = r => r === 'inicio' || r === 'instrucoes' || r === 'resultados' || r === 'sair' || /^fase-[1-5]$/.test(r);
 
 /* ===== Desenho: cabeçalho, navegação e tela inicial ===== */
 function cab(n, titulo, lead) {
@@ -107,9 +116,33 @@ function vMsg(msg, tipo) { return msg ? '<div class="msg ' + tipo + '" role="sta
 function vInicio() {
   const itens = [['O Arquivo Embaralhado', 'Ordene 12 registros com Bubble, Merge ou Quick Sort.'], ['A Central de Triagem', 'Mova evidências entre fila, pilha e lista ligada.'], ['O Mapa das Seções', 'Atravesse um grafo com portas e pistas, ou peça ao solver.'], ['O Cofre dos Estados', 'Reconheça estados iguais e veja a AVL se equilibrar.'], ['A Auditoria Final', 'Emita o relatório e compare BFS com DFS.']];
   return '<header class="hero"><p class="eyebrow"><span class="code-tag">CIV</span>Processo de verificação · Verídia, 2042</p><h1 class="mega">O enigma da eleição de Verídia</h1><p class="lead">Uma falha de sincronização embaralhou os registros da auditoria de Verídia, uma cidade fictícia. Recupere os cinco selos, um por fase. Nada aqui se refere a eleições reais.</p>' +
-    '<div class="row"><button class="btn pri" data-a="ir" data-r="fase-1">Abrir a Fase 1</button></div></header>' +
+    '<div class="row" role="group" aria-label="Menu inicial"><button class="btn pri" data-a="ir" data-r="fase-1">Jogar</button><button class="btn" data-a="ir" data-r="fase-3" data-alvo="solver">Resolver</button><button class="btn" data-a="ir" data-r="instrucoes">Instruções</button><button class="btn" data-a="ir" data-r="resultados">Resultados</button><button class="btn" data-a="ir" data-r="sair">Sair</button></div></header>' +
     '<section class="card"><h2>Índice do processo</h2><ol class="indice">' +
     itens.map((f, i) => '<li><button data-a="ir" data-r="fase-' + (i + 1) + '"><span class="n">' + NUM(i + 1) + '</span><span class="t">' + f[0] + '<span class="x">' + f[1] + '</span></span><span class="d" aria-hidden="true"></span><span class="s' + (S.selos[i] ? ' ok' : '') + '">' + (S.selos[i] ? 'selo conquistado' : 'a jogar') + '</span></button></li>').join('') + '</ol></section>';
+}
+
+/* ===== Desenho: Instruções, Resultados e Sair ===== */
+function cabMenu(titulo, lead) {
+  return '<header class="cab"><div class="cab-l"><p class="eyebrow"><span class="code-tag">CIV</span>Menu inicial</p><h1>' + titulo + '</h1><p class="lead">' + lead + '</p></div></header>';
+}
+const voltar = '<div class="row"><button class="btn" data-a="ir" data-r="inicio">Voltar ao início</button></div>';
+function vInstrucoes() {
+  return cabMenu('Instruções', 'O que cada fase pede e como usar esta página.') +
+    S.instrucoes.map(b => '<section class="card"><h2>' + esc(b.titulo) + '</h2><p>' + esc(b.texto) + '</p></section>').join('') + voltar;
+}
+function vResultados() {
+  const r = S.resultados;
+  let h = cabMenu('Resultados', 'Selos, reinícios e histórico de ações desta partida (seed ' + S.seed + ').');
+  h += '<section class="card"><h2>Selos de auditoria</h2><div class="scroll"><table><thead><tr><th>Fase</th><th>Selo</th><th>Reinícios</th></tr></thead><tbody>' +
+    r.fases.map(f => '<tr><td>' + f.numero + ' · ' + esc(f.nome) + '</td><td>' + (f.selo ? 'conquistado' : 'pendente') + '</td><td>' + f.reinicios + '</td></tr>').join('') + '</tbody></table></div>' +
+    '<p><b>Cofre de Verificação: ' + (r.cofre_aberto ? 'ABERTO' : 'fechado') + '.</b> ' + (r.cofre_aberto ? 'Os cinco selos estão reunidos.' : 'Ele abre quando os cinco selos estiverem reunidos.') + '</p></section>';
+  h += '<section class="card"><h2>Histórico de ações (' + r.historico.length + ')</h2>' +
+    (r.historico.length ? '<ol class="log">' + r.historico.map(l => '<li>' + esc(l) + '</li>').join('') + '</ol>' : '<p class="vazio">Nenhuma ação registrada ainda.</p>') + '</section>';
+  return h + voltar;
+}
+function vSair() {
+  return cabMenu('Sair', 'Encerrar a partida desliga o servidor do jogo.') +
+    '<section class="card"><p>Os selos e o histórico desta partida não são guardados. Para jogar de novo, será preciso rodar <code>python main.py --web</code> outra vez.</p><div class="row"><button class="btn pri" data-a="sair">Encerrar a partida</button><button class="btn" data-a="ir" data-r="inicio">Voltar ao início</button></div></section>';
 }
 
 /* ===== Desenho: Fase 1 ===== */
@@ -220,8 +253,10 @@ function vF3() {
   if (pronto && S.msg) h += vMsg(S.msg.texto, S.msg.ok ? 'ok' : 'erro');
   if (pronto && f.sem_saida) h += vMsg('Sem movimentos possíveis a partir daqui. Use Desfazer ou reinicie a fase.', 'erro');
   h += '<section class="card"><div class="row">' + (f.chegou ? '' : f.vizinhos.map(a => '<button class="btn pri" data-a="f3" data-d="' + a.destino + '">Ir para ' + a.destino + '</button>').join('')) + '<span class="sp"></span><button class="btn" data-a="f3-desfazer">Desfazer</button><button class="btn" data-a="f3-reset">Reiniciar fase</button></div></section>';
-  h += '<section class="card"><h2>Solver</h2><p class="mut">O computador resolve o mapa do início, com ' + total + ' de energia, usando as mesmas regras. Acompanhe no mapa qual estado ele examina a cada passo.</p><div class="row"><button class="btn" data-a="f3-solver" data-g="bfs">Resolver com BFS</button><button class="btn" data-a="f3-solver" data-g="dfs">Resolver com DFS</button></div>';
-  if (f.solver && pronto) { const r = f.solver; h += '<div class="stats"><div><span>Caminho (' + esc(r.algoritmo) + ')</span><b>' + (r.caminho ? r.caminho.join(' → ') : 'sem solução') + '</b></div><div><span>Custo</span><b>' + (r.caminho ? r.custo : '—') + '</b></div><div><span>Estados expandidos</span><b>' + r.expandidos + '</b></div><div><span>Repetidos barrados</span><b>' + r.repetidos + '</b></div></div>'; }
+  h += '<section class="card" id="solver"><h2>Solver</h2><p class="mut">O computador resolve o mapa do início, com ' + total + ' de energia, usando as mesmas regras. Acompanhe no mapa qual estado ele examina a cada passo.</p><div class="row"><button class="btn" data-a="f3-solver" data-g="bfs">Resolver com BFS</button><button class="btn" data-a="f3-solver" data-g="dfs">Resolver com DFS</button></div>';
+  if (f.solver && pronto) { const r = f.solver; h += '<div class="stats"><div><span>Caminho (' + esc(r.algoritmo) + ')</span><b>' + (r.caminho ? r.caminho.join(' → ') : 'sem solução') + '</b></div><div><span>Custo</span><b>' + (r.caminho ? r.custo : '—') + '</b></div><div><span>Estados expandidos</span><b>' + r.expandidos + '</b></div><div><span>Repetidos barrados</span><b>' + r.repetidos + '</b></div><div><span>Tempo</span><b>' + r.tempo_ms.toFixed(3) + ' ms</b></div></div>' +
+    '<h3>Árvore de busca</h3><p class="mut">Cada linha é um estado, escrito como local/energia+pistas, recuado sob o estado de onde o solver chegou a ele. Em destaque, o caminho encontrado. Os riscados são estados repetidos, que a AVL barrou.</p>' +
+    '<div class="scroll"><ul class="busca">' + r.arvore.map(n => '<li class="' + (n.caminho ? 'cam' : n.repetido ? 'rep' : '') + '" style="margin-left:' + (n.nivel * 20) + 'px">' + esc(n.rotulo) + (n.caminho ? ' <span class="mut">caminho</span>' : n.repetido ? ' <span class="mut">repetido</span>' : '') + '</li>').join('') + '</ul></div>'; }
   return h + '</section>';
 }
 
@@ -302,6 +337,12 @@ function vNotas() {
   else h += '<p class="mut peq">O resumo da jogada aparece quando a execução chegar ao fim.</p>';
   return h + '</div>';
 }
+/* Cores do código: o servidor manda cada linha dividida em pedaços [texto, tipo];
+   aqui só se escolhe a classe de cor de cada pedaço. Sem pedaços, a linha sai sem cor. */
+function pintar(pedacos, linha) {
+  if (!pedacos) return esc(linha);
+  return pedacos.map(p => p[1] ? '<span class="t-' + p[1] + '">' + esc(p[0]) + '</span>' : esc(p[0])).join('');
+}
 function vMaquina() {
   const t = S.painel.tecnico, ps = passo(), temPassos = S.passos.length > 1, pronto = fim();
   /* Qual função mostrar: a escolhida na lista, ou a do passo atual, ou a de referência da tela. */
@@ -313,7 +354,7 @@ function vMaquina() {
     h += '<div class="m-tab"><span class="f">' + esc(nomeArq) + '</span><span class="fn">' + esc(alvo.arquivo) + ' · ' + esc(alvo.funcao) + '</span><span class="st">' + (linhaAtiva >= 0 ? 'linha ' + linhaAtiva : 'código do projeto') + '</span></div>';
     if (!fonte) h += '<div class="scroll"><div class="lns"><div class="ln"><span class="nl"></span><span class="tx">carregando…</span></div></div></div>';
     else h += '<div class="scroll"><div class="lns">' + fonte.linhas.map((l, i) => { const n = fonte.linha_inicial + i, on = n === linhaAtiva;
-      return '<div class="ln' + (on ? ' on' : '') + '"><span class="nl">' + (on ? '▶ ' : '') + n + '</span><span class="tx">' + (esc(l) || ' ') + '</span></div>'; }).join('') + '</div></div>';
+      return '<div class="ln' + (on ? ' on' : '') + '"><span class="nl">' + (on ? '▶ ' : '') + n + '</span><span class="tx">' + (pintar(fonte.cores && fonte.cores[i], l) || ' ') + '</span></div>'; }).join('') + '</div></div>';
   }
   h += '<div class="m-sec"><h3>Conceito em uso</h3><p class="conc">' + esc(t.conceito) + '</p><div class="chips">' + t.chips.map(c => '<span class="chip">' + esc(c) + '</span>').join('') + '</div>' + (t.custo ? '<p>' + esc(t.custo) + '</p>' : '') + '</div>';
   h += '<div class="m-sec"><h3>Funções desta jogada</h3>';
@@ -326,7 +367,13 @@ function vMaquina() {
 }
 /* semDock = true evita recriar a barra de transporte enquanto o usuário a arrasta. */
 function desenhar(semDock) {
-  const telas = { inicio: vInicio, 'fase-1': vF1, 'fase-2': vF2, 'fase-3': vF3, 'fase-4': vF4, 'fase-5': vF5 };
+  if (S.encerrado) {   // depois de Sair não há mais servidor: sobra só o aviso
+    parar();
+    document.getElementById('jogo').innerHTML = '<header class="hero"><h1 class="mega">Partida encerrada</h1><p class="lead">' + esc(S.encerrado) + '</p></header>';
+    ['nav', 'notas', 'maquina', 'dock'].forEach(id => { document.getElementById(id).innerHTML = ''; });
+    return;
+  }
+  const telas = { inicio: vInicio, instrucoes: vInstrucoes, resultados: vResultados, sair: vSair, 'fase-1': vF1, 'fase-2': vF2, 'fase-3': vF3, 'fase-4': vF4, 'fase-5': vF5 };
   document.getElementById('nav').innerHTML = vNav();
   document.getElementById('selos').innerHTML = vSelos();
   document.getElementById('jogo').innerHTML = (telas[S.rota] || vInicio)();
@@ -341,7 +388,12 @@ function desenhar(semDock) {
 /* ===== Eventos ===== */
 function agir(el) {
   const a = el.dataset.a;
-  if (a === 'ir') return ir(el.dataset.r);
+  if (a === 'ir') return ir(el.dataset.r, el.dataset.alvo);
+  if (a === 'sair') {
+    return pedir('/api/sair', {})
+      .then(d => { S.encerrado = d.mensagem; desenhar(); })
+      .catch(erro => { S.aviso = 'Não foi possível encerrar: ' + erro.message; desenhar(); });
+  }
   if (a === 'cod') { const c = S.painel.tecnico.chamadas[Number(el.dataset.i)]; parar(); S.cod = S.cod && chaveFonte(S.cod) === chaveFonte(c) ? null : { arquivo: c.arquivo, funcao: c.funcao }; return desenhar(); }
   if (a === 'vel') { S.vel = el.dataset.v; if (S.tocando) agendar(); return desenhar(); }
   if (a === 'pl') {

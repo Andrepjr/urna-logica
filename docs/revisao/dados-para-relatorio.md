@@ -372,25 +372,32 @@ Medido por `TestEspacoDeEstados` em `tests/test_triagem.py`, explorando todas as
 
 ## 9. Testes automatizados
 
-`python -m unittest discover -s tests` roda **373 testes**, todos passando em 28/11/2026.
+`python -m unittest discover -s tests` roda **522 testes**, todos passando em 28/11/2026.
 
 | Arquivo | Testes |
 | --- | --- |
+| `tests/test_api.py` | 54 |
 | `tests/test_avl.py` | 21 |
 | `tests/test_benchmark.py` | 14 |
 | `tests/test_busca.py` | 20 |
 | `tests/test_estado.py` | 8 |
 | `tests/test_fase1.py` | 13 |
-| `tests/test_fase4.py` | 13 |
+| `tests/test_fase4.py` | 14 |
 | `tests/test_fase5.py` | 31 |
 | `tests/test_fila.py` | 10 |
 | `tests/test_gerador.py` | 8 |
 | `tests/test_grafo.py` | 16 |
+| `tests/test_gravador.py` | 35 |
 | `tests/test_integracao.py` | 8 |
 | `tests/test_lista.py` | 26 |
-| `tests/test_ordenacao.py` | 24 |
+| `tests/test_main.py` | 7 |
+| `tests/test_menu.py` | 10 |
+| `tests/test_narracao.py` | 13 |
+| `tests/test_ordenacao.py` | 27 |
+| `tests/test_paridade.py` | 11 |
 | `tests/test_pilha.py` | 10 |
 | `tests/test_progresso.py` | 7 |
+| `tests/test_realce.py` | 15 |
 | `tests/test_registro.py` | 18 |
 | `tests/test_regras.py` | 58 |
 | `tests/test_render.py` | 28 |

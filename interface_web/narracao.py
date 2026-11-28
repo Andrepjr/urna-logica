@@ -250,8 +250,13 @@ def _retrato_do_mapa(exploracao) -> dict:
 
 def _rotulo(estado) -> str:
     """Forma curta de um estado: "B/5+SEQ" (posição/energia+pistas)."""
-    texto = f"{estado.posicao}/{estado.energia}"
-    for pista in estado.chave()[1]:
+    return _rotulo_da_chave(estado.chave())
+
+
+def _rotulo_da_chave(chave: tuple) -> str:
+    """A mesma forma curta, a partir da chave do estado: (posição, pistas, portas, energia)."""
+    texto = f"{chave[0]}/{chave[3]}"
+    for pista in chave[1]:
         texto += f"+{pista}"
     return texto
 
@@ -669,6 +674,53 @@ def _serializar_no(no) -> dict | None:
     altura_direita = no.direita.altura if no.direita is not None else 0
     return {"k": no.chave, "h": no.altura, "fb": altura_esquerda - altura_direita,
             "e": _serializar_no(no.esquerda), "d": _serializar_no(no.direita)}
+
+
+def serializar_arvore_de_busca(resultado) -> list[dict]:
+    """A árvore de busca como lista de linhas, já na ordem em que a página desenha. O(estados).
+
+    Cada linha traz o rótulo do estado, o nível (a profundidade na árvore), se
+    o estado está no caminho encontrado e se é um repetido que a AVL barrou.
+    Sob cada estado vêm primeiro os filhos que foram expandidos, na ordem da
+    visita, e depois os repetidos barrados ali.
+    """
+    if len(resultado.ordem_visita) == 0:
+        return []
+
+    # `resultado.arvore` guarda só o pai de cada estado; aqui montamos o contrário.
+    filhos: dict[tuple, list[tuple]] = {}
+    repetidos: dict[tuple, list[tuple]] = {}
+    for chave in resultado.ordem_visita:
+        filhos[chave] = []
+        repetidos[chave] = []
+    for chave in resultado.ordem_visita[1:]:
+        filhos[resultado.arvore[chave]].append(chave)
+    for chave_pai, chave in resultado.barrados:
+        repetidos[chave_pai].append(chave)
+
+    no_caminho = []
+    if resultado.caminho is not None:
+        # O objetivo é o último estado expandido; subindo pelos pais chega-se à raiz.
+        chave = resultado.ordem_visita[-1]
+        while chave is not None:
+            no_caminho.append(chave)
+            chave = resultado.arvore[chave]
+
+    linhas: list[dict] = []
+    _linhas_do_ramo(resultado.ordem_visita[0], 0, filhos, repetidos, no_caminho, linhas)
+    return linhas
+
+
+def _linhas_do_ramo(chave: tuple, nivel: int, filhos: dict, repetidos: dict,
+                    no_caminho: list, linhas: list[dict]) -> None:
+    """Acrescenta a linha do estado e, um nível abaixo, as dos filhos e dos repetidos."""
+    linhas.append({"rotulo": _rotulo_da_chave(chave), "nivel": nivel,
+                   "caminho": chave in no_caminho, "repetido": False})
+    for filho in filhos[chave]:
+        _linhas_do_ramo(filho, nivel + 1, filhos, repetidos, no_caminho, linhas)
+    for repetido in repetidos[chave]:
+        linhas.append({"rotulo": _rotulo_da_chave(repetido), "nivel": nivel + 1,
+                       "caminho": False, "repetido": True})
 
 
 def _fator_do_no(v: dict) -> int:

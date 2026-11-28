@@ -11,7 +11,7 @@ import os
 
 from algoritmos.ordenacao import merge_sort
 from estruturas.avl import ArvoreAVL
-from interface_web import narracao, resumos
+from interface_web import narracao, realce, resumos
 from interface_web.gravador import RAIZ_DO_PROJETO, gravar, passo_manual
 from interface_web.sessao import Sessao
 from jogo.fase1 import ALGORITMOS, CRITERIOS, chave_auditoria, ordenar_lote
@@ -27,7 +27,7 @@ from jogo.fase5 import (
     verificar_lote_ordenado,
     verificar_pistas,
 )
-from jogo.progresso import TOTAL_DE_FASES
+from jogo.progresso import NOMES_DAS_FASES, TOTAL_DE_FASES
 from jogo.regras_mapa import acoes_validas
 from modelo.registro import Registro
 
@@ -60,7 +60,20 @@ def estado_do_jogo(sessao: Sessao) -> dict:
                   "3": estado_da_fase3(sessao), "4": estado_da_fase4(sessao),
                   "5": estado_da_fase5(sessao)},
         "intros": resumos.introducoes(),
+        "instrucoes": resumos.instrucoes(),
+        "resultados": estado_dos_resultados(sessao),
     }
+
+
+def estado_dos_resultados(sessao: Sessao) -> dict:
+    """Tela de Resultados: selo e reinícios de cada fase, o cofre e o histórico de ações. O(n)."""
+    progresso = sessao.progresso
+    fases = []
+    for fase in range(1, TOTAL_DE_FASES + 1):
+        fases.append({"numero": fase, "nome": NOMES_DAS_FASES[fase - 1],
+                      "selo": progresso.tem_selo(fase), "reinicios": progresso.reinicios(fase)})
+    return {"fases": fases, "cofre_aberto": progresso.cofre_aberto(),
+            "historico": list(progresso.historico())}
 
 
 def estado_da_fase1(sessao: Sessao) -> dict:
@@ -161,6 +174,8 @@ def ler_fonte(arquivo: object, funcao: object) -> dict:
         "funcao": funcao,
         "linha_inicial": no.lineno,
         "linhas": linhas[no.lineno - 1:no.end_lineno],
+        # As mesmas linhas, já divididas em pedaços [texto, tipo] para a página colorir.
+        "cores": realce.colorir(texto)[no.lineno - 1:no.end_lineno],
     }
 
 
@@ -435,6 +450,9 @@ def _resolver_mapa(sessao: Sessao, params: dict) -> dict:
     visitados = ArvoreAVL()
     gravacao = gravar(resolver, sessao.mapa, indice, visitados, so_funcoes=FUNCOES_NARRADAS_NO_SOLVER)
     resultado = gravacao.retorno
+    # O gravador acompanha cada linha executada e deixa a busca bem mais lenta.
+    # O tempo mostrado vem de uma segunda execução do mesmo solver, sem gravação.
+    tempo_ms = resolver(sessao.mapa, indice, ArvoreAVL()).tempo_ms
     sessao.solver = {
         "algoritmo": nome,
         "caminho": resultado.caminho,
@@ -445,6 +463,8 @@ def _resolver_mapa(sessao: Sessao, params: dict) -> dict:
         "altura_avl": visitados.altura(),
         "rotacoes": dict(visitados.rotacoes),
         "energia": sessao.mapa.energia_inicial,
+        "tempo_ms": tempo_ms,
+        "arvore": narracao.serializar_arvore_de_busca(resultado),
     }
     sessao.progresso.registrar(3, f"solver {nome}: {resultado.estados_expandidos} estados expandidos")
     if resultado.caminho is None:
