@@ -1,0 +1,36 @@
+# Publica o jogo no GitHub Pages a cada envio para a branch main.
+# O site não tem servidor: o Python roda no navegador (ver publicacao/).
+name: Publicar o jogo no GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publicacao.outputs.page_url }}
+    steps:
+      - name: Baixar o projeto
+        uses: actions/checkout@v4
+      - name: Montar o site
+        run: python3 -m publicacao.montar_site _site
+      - name: Enviar o site montado
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - name: Publicar
+        id: publicacao
+        uses: actions/deploy-pages@v4

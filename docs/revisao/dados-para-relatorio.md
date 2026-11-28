@@ -372,7 +372,7 @@ Medido por `TestEspacoDeEstados` em `tests/test_triagem.py`, explorando todas as
 
 ## 9. Testes automatizados
 
-`python -m unittest discover -s tests` roda **522 testes**, todos passando em 28/11/2026.
+`python -m unittest discover -s tests` roda **543 testes**, todos passando em 28/11/2026.
 
 | Arquivo | Testes |
 | --- | --- |
@@ -392,10 +392,12 @@ Medido por `TestEspacoDeEstados` em `tests/test_triagem.py`, explorando todas as
 | `tests/test_lista.py` | 26 |
 | `tests/test_main.py` | 7 |
 | `tests/test_menu.py` | 10 |
+| `tests/test_montar_site.py` | 8 |
 | `tests/test_narracao.py` | 13 |
 | `tests/test_ordenacao.py` | 27 |
 | `tests/test_paridade.py` | 11 |
 | `tests/test_pilha.py` | 10 |
+| `tests/test_ponte.py` | 13 |
 | `tests/test_progresso.py` | 7 |
 | `tests/test_realce.py` | 15 |
 | `tests/test_registro.py` | 18 |

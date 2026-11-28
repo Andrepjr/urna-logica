@@ -189,3 +189,16 @@ Acrescentado depois da validação contra o enunciado, para a versão web cobrir
 - **Tempo do solver (RF10).** A gravação dos passos deixa a busca mais lenta, então o tempo mostrado vem de uma segunda execução do mesmo `resolver`, sem gravação.
 - **Árvore de busca (9.2).** `narracao.serializar_arvore_de_busca` transforma o `ResultadoBusca` em uma lista de linhas (rótulo, nível, se está no caminho, se é repetido). A página só aplica o recuo de cada nível.
 - **Cores do código.** `realce.colorir` usa o `tokenize` da biblioteca padrão para dividir cada linha em pedaços `[texto, tipo]` (palavra-chave, texto, comentário, número, nome de função etc.). A página só escolhe a classe CSS `t-<tipo>` de cada pedaço. Juntando os pedaços de uma linha, o resultado é sempre a linha original; um teste confere isso em todos os arquivos `.py` do projeto.
+
+## 12. Versão publicada no GitHub Pages (acréscimo de 28/11/2026)
+
+Endereço: https://andrepjr.github.io/urna-logica/
+
+O GitHub Pages só entrega arquivos parados, e o jogo precisa de Python. A solução é rodar o Python no navegador de quem abre o link, com o Pyodide (o Python 3.13 compilado para WebAssembly).
+
+- **Mesmo código.** O site leva um arquivo `projeto.zip` com os pacotes `estruturas`, `modelo`, `algoritmos`, `dados`, `jogo`, `interface_web` e `publicacao`. Nada é reescrito, e a gravação dos passos com `sys.settrace` funciona igual.
+- **A ponte.** `publicacao/ponte.js` troca o `fetch` da página: pedidos para `/api/...` deixam de ir à rede e chamam `Ponte.atender`, em `publicacao/ponte.py`, que usa as mesmas funções de `interface_web/api.py`. O `app.js` é o mesmo arquivo do jogo local.
+- **A página.** `publicacao/montar_site.py` copia `app.js` e `estilo.css`, e gera o `index.html` a partir do `index.html` local, trocando três trechos (caminhos relativos, aviso de carregamento e os scripts do Pyodide e da ponte). Se um desses trechos sumir da página local, a montagem falha em vez de publicar um site quebrado.
+- **Uma partida por visitante.** Cada navegador tem a sua sessão em memória; recarregar a página começa outra partida. Sair só encerra a partida, porque não há servidor para desligar. A seed vem do endereço (`?seed=7`); sem ela, vale 2042.
+- **Exceção à regra "sem CDN".** O Pyodide é baixado de `cdn.jsdelivr.net`, com a versão fixa (0.29.5). A regra continua valendo para o jogo local, que não baixa nada.
+- **Publicação.** `.github/workflows/publicar.yml` monta o site e publica a cada envio para a branch `main`. Nas configurações do repositório, a origem do Pages precisa ser "GitHub Actions".

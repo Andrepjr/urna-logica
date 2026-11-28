@@ -16,7 +16,7 @@ Os sete incrementos estão completos, cada um em um commit local na branch `mast
 | 6 | `ArvoreAVL`, solver com controle de visitados, Fase 4, entrada Resolver | 304 |
 | 7 | Fase 5, cenário grande, comparação BFS × DFS, árvore de busca, benchmark e CSVs | 373 |
 
-Ao fim do Incremento 7, `python -m unittest discover -s tests` rodava 373 testes. Com a interface web e a validação geral, hoje são 522, todos passando.
+Ao fim do Incremento 7, `python -m unittest discover -s tests` rodava 373 testes. Com a interface web e a validação geral, hoje são 543, todos passando.
 
 Nenhuma das três condições de parada foi acionada:
 

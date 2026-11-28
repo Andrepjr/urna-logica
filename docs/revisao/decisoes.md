@@ -298,3 +298,11 @@ Cada item diz o que foi decidido, por quê e como trocar. As duas primeiras fora
 - **Como:** com o `tokenize`, o módulo da biblioteca padrão que o próprio Python usa para separar o código em tokens. Nenhuma biblioteca externa e nenhuma regra escrita em JavaScript.
 - **Garantia:** as cores não podem mudar o texto. Juntando os pedaços, volta a linha original; se algo sair do esperado, a linha é mostrada inteira, sem cor.
 - **Por quê:** pedido do aluno em 28/11/2026, para o painel parecer um editor de código.
+
+### D51. Jogo publicado no GitHub Pages, com o Python rodando no navegador
+
+- **O que:** o jogo ficou acessível por link (https://andrepjr.github.io/urna-logica/). A pasta nova `publicacao/` monta o site: a mesma página da versão web, um zip com o código Python e uma "ponte" que entrega os pedidos da página ao Python carregado no navegador pelo Pyodide.
+- **Por quê:** pedido do aluno em 28/11/2026. O GitHub Pages não roda Python em servidor, e hospedar o servidor em outro serviço exigiria conta externa e uma sessão por visitante.
+- **O que não mudou:** nenhuma regra, estrutura ou algoritmo. A versão publicada executa os mesmos arquivos; um teste extrai o zip em uma pasta vazia e joga a partir dele.
+- **Exceção registrada:** a versão publicada baixa o Pyodide de um CDN (versão fixa 0.29.5), contra a regra "sem CDN" da especificação da web. A regra segue valendo para o jogo local, que funciona sem internet.
+- **Rotas repetidas:** a escolha "qual endereço chama qual função" existe em `interface_web/servidor.py` (HTTP) e em `publicacao/ponte.py` (navegador). São quatro endereços; preferi repetir a mexer no servidor que já estava testado.

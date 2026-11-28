@@ -198,7 +198,7 @@ Se a professora apontar para uma linha, estes são os recursos da linguagem que 
 | DFS | [`dfs_recursiva`](../../algoritmos/busca.py#L128) e [`dfs_iterativa`](../../algoritmos/busca.py#L91) | idem |
 | Árvore de busca | campo `arvore` de [`ResultadoBusca`](../../algoritmos/busca.py#L29); desenhada por [`desenhar_arvore_de_busca`](../../interface/render.py#L231) | [tests/test_render.py](../../tests/test_render.py) |
 | Árvore AVL | [estruturas/avl.py](../../estruturas/avl.py); controle de visitados do solver | [tests/test_avl.py](../../tests/test_avl.py) |
-| Testes e complexidade | pasta `tests/` (522 testes) e capítulo 8 deste guia | `python -m unittest discover -s tests` |
+| Testes e complexidade | pasta `tests/` (543 testes) e capítulo 8 deste guia | `python -m unittest discover -s tests` |
 | Modularização e interface | as camadas da seção 0.3 | — |
 
 ---
@@ -2591,7 +2591,7 @@ Respondam com o que vocês realmente fizeram. Os fatos sobre a ferramenta estão
 
 ### 10.1 Antes do dia
 
-- [ ] Rodar `python -m unittest discover -s tests` e ver "OK" com 522 testes.
+- [ ] Rodar `python -m unittest discover -s tests` e ver "OK" com 543 testes.
 - [ ] Jogar as cinco fases no PowerShell pelo menos uma vez. O roteiro de teclas está em [docs/revisao/RESUMO.md](../revisao/RESUMO.md).
 - [ ] Refazer no papel: uma ordenação de 5 números com cada algoritmo (seções 2.4 a 2.6), a BFS e a DFS no grafo de 6 vértices (seções 4.3 e 4.5) e a inserção de 10, 20, 30 na AVL (seção 6.4).
 - [ ] Cada pessoa do grupo conseguir responder as perguntas do capítulo que vai apresentar.
@@ -2609,7 +2609,7 @@ Respondam com o que vocês realmente fizeram. Os fatos sobre a ferramenta estão
 | 6 | Resolver com BFS e com DFS | mesma busca, fila ou pilha; caminhos diferentes; os repetidos barrados pela AVL | [algoritmos/busca.py](../../algoritmos/busca.py), [jogo/fase3.py](../../jogo/fase3.py) |
 | 7 | Fase 4: os três pares | a chave do estado; a AVL recusa a duplicata; o desenho com altura e FB | [estruturas/avl.py](../../estruturas/avl.py) |
 | 8 | Fase 5: relatório antes (inconsistente) e depois (consistente); opção 6 (tabela BFS × DFS); opção 7 (árvore de busca) | o relatório é calculado; comparação em dois cenários | [jogo/fase5.py](../../jogo/fase5.py) |
-| 9 | `python -m unittest discover -s tests` | 522 testes; os tipos de teste | [tests/](../../tests/) |
+| 9 | `python -m unittest discover -s tests` | 543 testes; os tipos de teste | [tests/](../../tests/) |
 | 10 | as tabelas de `dados-para-relatorio.md` | Bubble × Merge × Quick; com e sem AVL | [docs/revisao/dados-para-relatorio.md](../revisao/dados-para-relatorio.md) |
 
 ### 10.3 Como provocar cada feedback de erro
@@ -2812,6 +2812,19 @@ Porque a primeira execução roda com o `sys.settrace` ligado, para gravar os pa
 <details><summary>O que acontece quando alguém clica em Sair na página?</summary>
 
 A página manda `POST /api/sair`. O servidor responde "Partida encerrada" e chama `shutdown()`, que faz o laço `serve_forever` parar. O `main.py` então imprime o aviso no terminal e o programa termina. Como a partida fica só na memória, os selos se perdem; por isso a tela pede confirmação antes.
+</details>
+
+<details><summary>O jogo está publicado em um link. Onde o Python roda, se o GitHub Pages não tem servidor?</summary>
+
+No navegador de quem abre o link. Existe um projeto chamado Pyodide, que é o próprio Python preparado para rodar dentro do navegador. A página baixa o Pyodide, abre um arquivo `projeto.zip` com o código do jogo e passa a chamar esse código direto, sem rede.
+
+A peça que faz a troca é a "ponte", na pasta [publicacao/](../../publicacao/):
+
+- `ponte.js` intercepta os pedidos que a página faria ao servidor (`/api/jogo`, `/api/acao`...) e os entrega ao Python;
+- `ponte.py` recebe o pedido e chama as mesmas funções de `interface_web/api.py` que o servidor local chama;
+- `montar_site.py` monta a pasta do site: a página, o estilo, a ponte e o zip.
+
+Nenhuma regra foi reescrita: é o mesmo código, só que executado em outro lugar. Um teste extrai o zip em uma pasta vazia e joga a partir dele, para garantir que nada ficou de fora. Endereço: https://andrepjr.github.io/urna-logica/
 </details>
 
 <details><summary>Como o código aparece colorido na tela? Usaram alguma biblioteca?</summary>

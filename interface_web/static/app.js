@@ -141,8 +141,8 @@ function vResultados() {
   return h + voltar;
 }
 function vSair() {
-  return cabMenu('Sair', 'Encerrar a partida desliga o servidor do jogo.') +
-    '<section class="card"><p>Os selos e o histórico desta partida não são guardados. Para jogar de novo, será preciso rodar <code>python main.py --web</code> outra vez.</p><div class="row"><button class="btn pri" data-a="sair">Encerrar a partida</button><button class="btn" data-a="ir" data-r="inicio">Voltar ao início</button></div></section>';
+  return cabMenu('Sair', 'Encerrar a partida termina o jogo.') +
+    '<section class="card"><p>Os selos e o histórico desta partida não são guardados. Para jogar de novo, será preciso abrir o jogo outra vez.</p><div class="row"><button class="btn pri" data-a="sair">Encerrar a partida</button><button class="btn" data-a="ir" data-r="inicio">Voltar ao início</button></div></section>';
 }
 
 /* ===== Desenho: Fase 1 ===== */

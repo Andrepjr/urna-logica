@@ -29,6 +29,14 @@ Sobe um servidor local e abre o navegador com o mesmo jogo em três colunas: o j
 - A tela Início tem o mesmo menu do terminal: Jogar, Resolver, Instruções, Resultados e Sair.
 - Sair, na página, encerra a partida e desliga o servidor. `Ctrl+C` na janela do terminal faz o mesmo.
 
+## Versão publicada (jogar pelo link)
+
+O jogo também está publicado em https://andrepjr.github.io/urna-logica/, sem precisar instalar nada. Para escolher a seed, acrescente `?seed=7` ao endereço.
+
+Nessa versão não há servidor: o Python roda dentro do navegador, com o Pyodide, e executa o mesmo código deste repositório. Na primeira vez o carregamento leva alguns segundos. É a única parte do projeto que baixa algo da internet; o jogo local (`python main.py` e `python main.py --web`) continua funcionando sem conexão.
+
+O site é montado por `python -m publicacao.montar_site` e publicado automaticamente pelo GitHub a cada envio para a branch `main` (arquivo `.github/workflows/publicar.yml`).
+
 ## Como testar
 
 ```powershell

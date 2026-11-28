@@ -86,8 +86,8 @@ def instrucoes() -> list[dict]:
                "A tela de Resultados mostra os selos, os reinícios de cada fase e o histórico de ações "
                "da partida. O Cofre de Verificação abre quando os cinco selos estiverem reunidos."),
         _bloco("Sair",
-               "Sair encerra a partida e desliga o servidor do jogo. Os selos e o histórico não são "
-               "guardados: para jogar de novo, rode python main.py --web outra vez."),
+               "Sair encerra a partida. Os selos e o histórico não são guardados: para jogar de novo, "
+               "será preciso abrir o jogo outra vez."),
     ]
 
 

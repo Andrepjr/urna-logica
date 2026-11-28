@@ -37,12 +37,13 @@ urna_logica/
 │   └── static/   index.html  estilo.css  app.js
 ├── dados/        gerador.py  carregador.py  triagem.json  mapa_veridia.json
 ├── metricas/     benchmark.py  resultados/
+├── publicacao/   ponte.py  ponte.js  montar_site.py
 ├── tests/
 └── docs/         arquitetura.md  interface-web.md  enunciado.pdf  log_iag.md
                   prompts/  prototipo/  revisao/  estudo/
 ```
 
-A dependência só desce: `interface` → `jogo` → `algoritmos` → `estruturas` e `modelo`. `interface_web` fica na mesma camada de `interface`: usa `jogo`, `algoritmos`, `estruturas` e `modelo`, e nada importa dela. A especificação da interface web está em `docs/interface-web.md`. Nada em `estruturas/` ou `algoritmos/` importa de `jogo/` ou `interface/`. `print` e `input` só existem em `interface/` e `main.py`.
+A dependência só desce: `interface` → `jogo` → `algoritmos` → `estruturas` e `modelo`. `interface_web` fica na mesma camada de `interface`: usa `jogo`, `algoritmos`, `estruturas` e `modelo`, e nada importa dela. A especificação da interface web está em `docs/interface-web.md`. `publicacao` monta a versão publicada no GitHub Pages (o mesmo jogo, com o Python rodando no navegador) e só usa `interface_web`. Nada em `estruturas/` ou `algoritmos/` importa de `jogo/` ou `interface/`. `print` e `input` só existem em `interface/` e `main.py`.
 
 ## Convenções
 
@@ -60,6 +61,7 @@ python main.py --web                        # roda o jogo no navegador
 python -m unittest discover -s tests -v     # todos os testes
 python -m unittest tests.test_pilha -v      # um módulo
 python -m metricas.benchmark                # experimentos
+python -m publicacao.montar_site            # monta o site publicado na pasta _site
 ```
 
 ## Como trabalhar
