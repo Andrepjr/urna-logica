@@ -95,3 +95,30 @@ Cada item diz o que foi decidido, por quê e como trocar. As duas primeiras fora
 ### D16. Seed padrão 2042
 
 - **O que:** o jogo pergunta a seed ao abrir; Enter usa 2042, o ano da narrativa.
+
+### D17. Contrato entre a busca e o estado
+
+- **O que:** `bfs`, `dfs_recursiva` e `dfs_iterativa` exigem do estado apenas o método `chave()`, que devolve uma tupla cujo primeiro campo é a posição. `sucessores(estado)` devolve pares `(estado seguinte, custo do passo)`.
+- **Por quê:** a arquitetura fixa a assinatura `(inicial, eh_objetivo, sucessores, visitados)` e diz que a busca chama `estado.chave()`, mas não diz de onde saem `caminho` (lista de posições) e `custo`. Com o primeiro campo da chave sendo a posição, o caminho sai direto da árvore de busca; com o custo vindo junto de cada sucessor, a busca soma sem conhecer arestas nem energia.
+- **Como trocar:** se preferir, `sucessores` pode devolver só estados e o custo ser calculado fora (por exemplo, energia inicial menos energia final).
+
+### D18. Campo extra `barrados` em `ResultadoBusca`
+
+- **O que:** além dos oito campos da arquitetura, o resultado guarda `barrados`, a lista de pares `(chave do pai, chave repetida)`.
+- **Por quê:** a seção 9 pede a árvore de busca impressa "marcando os que foram barrados como repetidos". O dicionário `arvore` só tem os estados aceitos; sem essa lista não há como saber de qual pai veio cada repetido.
+
+### D19. Controle de visitados antes da AVL
+
+- **O que:** neste incremento o parâmetro `visitados` é anotado como `Any` e os testes usam `VisitadosEmLista` (em `tests/apoio_busca.py`), que guarda as chaves em uma `ListaDupla`.
+- **Por quê:** a busca é do Incremento 4 e a AVL do Incremento 6. A busca só precisa de um objeto com `inserir(chave) -> bool`.
+- **Depois:** no Incremento 6 os testes passam a usar a `ArvoreAVL` e a classe provisória é removida.
+
+### D20. `max_fronteira` na DFS recursiva
+
+- **O que:** na `dfs_recursiva`, `max_fronteira` é a maior profundidade de recursão atingida.
+- **Por quê:** a versão recursiva não tem fila nem pilha explícita; a pilha é a de chamadas. O número não é diretamente comparável ao da `dfs_iterativa`, que empilha também os irmãos ainda não visitados.
+
+### D21. Limites do `Grafo`
+
+- **O que:** só grafo não dirigido; aresta repetida é ignorada (vale a primeira); laço no próprio vértice e vértice desconhecido levantam `ValueError`.
+- **Por quê:** a seção 7 da arquitetura decide por grafo não dirigido, e a seção 10 pede que aresta duplicada não gere vizinho repetido.

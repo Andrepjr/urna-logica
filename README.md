@@ -33,7 +33,7 @@ python -m unittest discover -s tests -v
 - [x] 1. Estruturas lineares
 - [x] 2. Registros e ordenação
 - [x] 3. Fases 1 e 2 jogáveis
-- [ ] 4. Grafo e busca no grafo pequeno
+- [x] 4. Grafo e busca no grafo pequeno
 - [ ] 5. Estado e regras do mapa
 - [ ] 6. AVL e solver
 - [ ] 7. Integração e medição
