@@ -26,10 +26,11 @@ python -m unittest discover -s tests -v
 - `docs/arquitetura.md`: arquitetura, assinaturas, regras de cada fase e plano de testes.
 - `docs/log_iag.md`: registro do uso de IA generativa.
 - `docs/prompts/`: prompts usados em cada incremento.
+- `docs/revisao/`: material de revisão de cada incremento (saída dos testes, explicações, perguntas de verificação, decisões e pendências).
 
 ## Estado do projeto
 
-- [ ] 1. Estruturas lineares
+- [x] 1. Estruturas lineares
 - [ ] 2. Registros e ordenação
 - [ ] 3. Fases 1 e 2 jogáveis
 - [ ] 4. Grafo e busca no grafo pequeno
