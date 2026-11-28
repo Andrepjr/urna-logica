@@ -1,0 +1,11 @@
+{
+  "capacidade_pilha_retencao": 2,
+  "fila_entrada": [
+    {"codigo": "E1", "status": "CONFERIDA", "ordem_custodia": 3},
+    {"codigo": "E2", "status": "CONFERIDA", "ordem_custodia": 1},
+    {"codigo": "E3", "status": "DIVERGENTE", "ordem_custodia": 0},
+    {"codigo": "E4", "status": "CONFERIDA", "ordem_custodia": 2},
+    {"codigo": "E5", "status": "DIVERGENTE", "ordem_custodia": 0},
+    {"codigo": "E6", "status": "CONFERIDA", "ordem_custodia": 4}
+  ]
+}

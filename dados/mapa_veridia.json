@@ -1,0 +1,32 @@
+{
+  "nome": "Mapa de Verídia",
+  "dirigido": false,
+  "inicio": "A",
+  "destino": "F",
+  "energia_inicial": 6,
+  "vertices": [
+    {"id": "A", "nome": "Central de Auditoria", "pista": null},
+    {"id": "B", "nome": "Arquivo Norte", "pista": "SEQ"},
+    {"id": "C", "nome": "Arquivo Sul", "pista": null},
+    {"id": "D", "nome": "Unidade Leste", "pista": "AUT"},
+    {"id": "E", "nome": "Unidade Oeste", "pista": null},
+    {"id": "F", "nome": "Centro de Validação", "pista": null},
+    {"id": "G", "nome": "Posto de Conferência", "pista": null},
+    {"id": "H", "nome": "Depósito de Lacres", "pista": null},
+    {"id": "I", "nome": "Sala de Cópias", "pista": null}
+  ],
+  "arestas": [
+    {"de": "A", "para": "B", "custo": 1, "porta": null},
+    {"de": "A", "para": "C", "custo": 1, "porta": null},
+    {"de": "B", "para": "D", "custo": 1, "porta": null},
+    {"de": "B", "para": "G", "custo": 1, "porta": null},
+    {"de": "C", "para": "G", "custo": 1, "porta": null},
+    {"de": "G", "para": "D", "custo": 1, "porta": null},
+    {"de": "D", "para": "H", "custo": 1, "porta": null},
+    {"de": "H", "para": "I", "custo": 1, "porta": null},
+    {"de": "C", "para": "E", "custo": 1, "porta": "SEQ"},
+    {"de": "D", "para": "E", "custo": 1, "porta": "SEQ"},
+    {"de": "E", "para": "F", "custo": 1, "porta": "AUT"},
+    {"de": "I", "para": "F", "custo": 1, "porta": "AUT"}
+  ]
+}
