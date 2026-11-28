@@ -246,6 +246,132 @@ class TestMapa(unittest.TestCase):
         self.assertEqual(api.estado_do_jogo(sessao), antes)
 
 
+class TestCofre(unittest.TestCase):
+
+    CERTAS = ["diferentes", "diferentes", "iguais"]
+
+    def test_estado_inicial(self):
+        estado = api.estado_do_jogo(Sessao(2042))["fases"]["4"]
+        self.assertEqual((estado["indice"], estado["total"], estado["acertos"]), (0, 3, 0))
+        self.assertEqual(estado["par"]["a"]["rot"], "em G, vindo por A-B-G")
+        self.assertEqual(estado["par"]["b"]["pistas"], [])
+        self.assertIsNone(estado["arvore"])
+        self.assertIsNone(estado["ultimo"])
+
+    def test_respostas_certas_dao_o_selo_4(self):
+        sessao = Sessao(2042)
+        for resposta_certa in self.CERTAS:
+            resposta = acao(sessao, 4, "responder", resposta=resposta_certa)
+            self.assertEqual(sorted(resposta), CHAVES_DA_RESPOSTA)
+            self.assertTrue(resposta["ok"], resposta["mensagem"])
+            self.assertGreater(len(resposta["passos"]), 3)
+        self.assertTrue(resposta["estado"]["venceu"])
+        self.assertIsNone(resposta["estado"]["par"])
+        self.assertTrue(resposta["selos"][3])
+        self.assertIn("recusa a duplicata", " ".join(p["texto"] for p in resposta["passos"]))
+
+    def test_resposta_errada_devolve_ok_false_e_impede_o_selo(self):
+        sessao = Sessao(2042)
+        primeira = acao(sessao, 4, "responder", resposta="iguais")
+        self.assertFalse(primeira["ok"])
+        self.assertTrue(primeira["mensagem"].startswith("Errado."))
+        for resposta_certa in self.CERTAS[1:]:
+            ultima = acao(sessao, 4, "responder", resposta=resposta_certa)
+        self.assertTrue(ultima["estado"]["terminou"])
+        self.assertFalse(ultima["estado"]["venceu"])
+        self.assertFalse(ultima["selos"][3])
+        depois = acao(sessao, 4, "responder", resposta="iguais")
+        self.assertFalse(depois["ok"])
+        self.assertEqual(depois["passos"], [])
+        reinicio = acao(sessao, 4, "reiniciar")
+        self.assertEqual(reinicio["estado"]["indice"], 0)
+
+    def test_laboratorio_insere_e_registra_a_rotacao(self):
+        sessao = Sessao(2042)
+        resposta = acao(sessao, 4, "avl_inserir", valores=[10, 20, 30])
+        self.assertEqual(sorted(resposta), CHAVES_DA_RESPOSTA)
+        arvore = resposta["estado"]["arvore"]
+        self.assertEqual((arvore["k"], arvore["e"]["k"], arvore["d"]["k"]), (20, 10, 30))
+        self.assertEqual(resposta["estado"]["rotacoes"]["RR"], 1)
+        self.assertIn("30: inserida, com rotação simples à esquerda (caso RR)", resposta["estado"]["log"])
+        self.assertEqual(resposta["resumo"][0]["titulo"], "Houve rotação")
+        repetida = acao(sessao, 4, "avl_inserir", valores=[20])
+        self.assertFalse(repetida["ok"])
+        self.assertEqual(repetida["estado"]["nos"], 3)
+        vazio = acao(sessao, 4, "avl_esvaziar")
+        self.assertIsNone(vazio["estado"]["arvore"])
+        self.assertEqual(vazio["estado"]["log"], [])
+
+    def test_laboratorio_nao_da_selo_nem_muda_os_pares(self):
+        sessao = Sessao(2042)
+        resposta = acao(sessao, 4, "avl_inserir", valores=[5])
+        self.assertEqual(resposta["selos"], [False] * 5)
+        self.assertEqual(resposta["estado"]["indice"], 0)
+
+    def test_pedidos_malformados(self):
+        sessao = Sessao(2042)
+        antes = api.estado_do_jogo(sessao)
+        pedidos = [("responder", {}), ("responder", {"resposta": "talvez"}), ("avl_inserir", {}),
+                   ("avl_inserir", {"valores": []}), ("avl_inserir", {"valores": ["a"]}),
+                   ("avl_inserir", {"valores": [1.5]}), ("avl_inserir", {"valores": [True]}),
+                   ("avl_inserir", {"valores": list(range(9))}), ("avl_inserir", {"valores": [10 ** 9]})]
+        for tipo, params in pedidos:
+            with self.subTest(tipo=tipo, params=params):
+                with self.assertRaises(api.RequisicaoInvalida):
+                    api.executar_acao(sessao, {"fase": 4, "tipo": tipo, "params": params})
+        self.assertEqual(api.estado_do_jogo(sessao), antes)
+
+
+class TestRelatorio(unittest.TestCase):
+
+    def jogar_fases_1_a_3(self, sessao: Sessao) -> None:
+        ordenar(sessao, "completo", "merge")
+        for tipo in TestTriagem.SOLUCAO:
+            acao(sessao, 2, tipo)
+        for destino in "BDEF":
+            acao(sessao, 3, "mover", destino=destino)
+
+    def test_sem_nada_feito_a_trilha_e_incompleta(self):
+        sessao = Sessao(2042)
+        self.assertIsNone(api.estado_do_jogo(sessao)["fases"]["5"]["relatorio"])
+        resposta = acao(sessao, 5, "relatorio")
+        self.assertEqual(sorted(resposta), CHAVES_DA_RESPOSTA)
+        self.assertFalse(resposta["ok"])
+        self.assertEqual(resposta["passos"], [])
+        relatorio = resposta["estado"]["relatorio"]
+        self.assertEqual([v["passou"] for v in relatorio["verificacoes"]], [False] * 5)
+        self.assertFalse(relatorio["consistente"])
+        self.assertFalse(resposta["selos"][4])
+
+    def test_com_as_tres_etapas_a_trilha_e_consistente_e_da_o_selo_5(self):
+        sessao = Sessao(2042)
+        self.jogar_fases_1_a_3(sessao)
+        resposta = acao(sessao, 5, "relatorio")
+        self.assertTrue(resposta["ok"])
+        relatorio = resposta["estado"]["relatorio"]
+        self.assertEqual([v["passou"] for v in relatorio["verificacoes"]], [True] * 5)
+        self.assertEqual((relatorio["caminho"], relatorio["custo"]), (list("ABDEF"), 4))
+        self.assertEqual(resposta["selos"], [True, True, True, False, True])
+        self.assertIn("Faltam 1 selo(s) para abrir o Cofre de Verificação", resposta["mensagem"])
+
+    def test_cinco_selos_abrem_o_cofre_de_verificacao(self):
+        sessao = Sessao(2042)
+        self.jogar_fases_1_a_3(sessao)
+        for resposta_certa in TestCofre.CERTAS:
+            acao(sessao, 4, "responder", resposta=resposta_certa)
+        resposta = acao(sessao, 5, "relatorio")
+        self.assertEqual(resposta["selos"], [True] * 5)
+        self.assertIn("o Cofre de Verificação está aberto", resposta["mensagem"])
+
+    def test_tabela_tem_tres_buscas_por_cenario_ordenadas_por_estados_expandidos(self):
+        linhas = acao(Sessao(2042), 5, "relatorio")["estado"]["relatorio"]["linhas"]
+        self.assertEqual(len(linhas), 9)
+        expandidos = [linha["expandidos"] for linha in linhas]
+        self.assertEqual(expandidos, sorted(expandidos))
+        bfs6 = [l for l in linhas if l["algoritmo"] == "BFS" and l["cenario"] == "energia 6"][0]
+        self.assertEqual((bfs6["caminho"], bfs6["custo"], bfs6["expandidos"]), (list("ABDEF"), 4, 25))
+
+
 class TestPedidosInvalidos(unittest.TestCase):
 
     def test_pedido_malformado_e_recusado_sem_alterar_o_estado(self):

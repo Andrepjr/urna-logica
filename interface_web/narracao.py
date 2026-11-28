@@ -648,6 +648,146 @@ NOTAS.update({
     (BUSCA, "_reconstruir_caminho"): "sobe pela árvore de busca até o início",
 })
 
+# ---------- apoio para as regras da AVL e do cofre (Fase 4) ----------
+
+AVL = "estruturas/avl.py"
+FASE4 = "jogo/fase4.py"
+
+
+def serializar_avl(arvore) -> dict | None:
+    """A árvore como dicionários aninhados, para a página desenhar: chave, altura, FB e filhos.
+
+    Lê os nós diretamente (a árvore não oferece esse formato) e não altera nada.
+    """
+    return _serializar_no(arvore._raiz)
+
+
+def _serializar_no(no) -> dict | None:
+    if no is None:
+        return None
+    altura_esquerda = no.esquerda.altura if no.esquerda is not None else 0
+    altura_direita = no.direita.altura if no.direita is not None else 0
+    return {"k": no.chave, "h": no.altura, "fb": altura_esquerda - altura_direita,
+            "e": _serializar_no(no.esquerda), "d": _serializar_no(no.direita)}
+
+
+def _fator_do_no(v: dict) -> int:
+    no = v["no"]
+    esquerda = no.esquerda.altura if no.esquerda is not None else 0
+    direita = no.direita.altura if no.direita is not None else 0
+    return esquerda - direita
+
+
+def _vis_da_rotacao(v: dict) -> dict:
+    return {"snap": serializar_avl(v["self"]), "no": v["no"].chave}
+
+
+REGRAS += [
+    # ===== Fase 4: a resposta de um par =====
+    Regra(
+        FASE4, "CofreDosEstados.responder", "chave_primeira = par.primeira.estado.chave()",
+        texto=lambda v: f"Monta a chave da primeira situação: {v['chave_primeira']}.",
+        vis=lambda v: {"lado": 0},
+        quando=DEPOIS,
+    ),
+    Regra(
+        FASE4, "CofreDosEstados.responder", "chave_segunda = par.segunda.estado.chave()",
+        texto=lambda v: f"Monta a chave da segunda situação: {v['chave_segunda']}.",
+        vis=lambda v: {"lado": 1},
+        quando=DEPOIS,
+    ),
+    Regra(
+        FASE4, "CofreDosEstados.responder", "sao_iguais = chave_primeira == chave_segunda",
+        texto=lambda v: ("Compara as duas chaves, campo a campo: "
+                         + ("são idênticas. É o mesmo estado." if v["sao_iguais"]
+                            else "há diferença. São estados diferentes.")),
+        vis=_sem_dados,
+        quando=DEPOIS,
+    ),
+    Regra(
+        FASE4, "CofreDosEstados.responder", "primeira_inserida = self.arvore.inserir(chave_primeira)",
+        texto=lambda v: ("Insere a primeira chave na AVL do cofre: "
+                         + ("é nova, entra." if v["primeira_inserida"] else "já estava lá.")),
+        vis=lambda v: {"lado": 0},
+        quando=DEPOIS,
+    ),
+    Regra(
+        FASE4, "CofreDosEstados.responder", "segunda_inserida = self.arvore.inserir(chave_segunda)",
+        texto=lambda v: ("Insere a segunda chave: "
+                         + ("é diferente de todas, entra." if v["segunda_inserida"]
+                            else "a árvore encontra uma chave idêntica e recusa a duplicata.")),
+        vis=lambda v: {"lado": 1},
+        quando=DEPOIS,
+    ),
+
+    # ===== Laboratório da AVL =====
+    Regra(
+        AVL, "ArvoreAVL.inserir", "if self.buscar(chave):",
+        texto=lambda v: f"Antes de inserir {v['chave']}, a árvore procura se a chave já existe.",
+        vis=lambda v: {"snap": serializar_avl(v["self"])},
+    ),
+    Regra(
+        AVL, "ArvoreAVL.inserir", "return False",
+        texto=lambda v: f"{v['chave']} já está na árvore: a inserção é recusada.",
+        vis=lambda v: {"snap": serializar_avl(v["self"]), "no": v["chave"]},
+    ),
+    Regra(
+        AVL, "ArvoreAVL.inserir", "self._raiz = self._inserir(self._raiz, chave)",
+        texto=lambda v: (f"{v['chave']} está na árvore. Todos os nós têm fator de balanceamento "
+                         "-1, 0 ou +1."),
+        vis=lambda v: {"snap": serializar_avl(v["self"]), "no": v["chave"]},
+        quando=DEPOIS,
+    ),
+    Regra(
+        AVL, "ArvoreAVL._inserir", "if chave < no.chave:",
+        texto=lambda v: (f"Compara {v['chave']} com {v['no'].chave}: "
+                         + ("é menor, desce para a esquerda." if v["chave"] < v["no"].chave
+                            else "é maior, desce para a direita.")),
+        vis=lambda v: {"no": v["no"].chave},
+    ),
+    Regra(
+        AVL, "ArvoreAVL._inserir", "return _No(chave)",
+        texto=lambda v: f"Achou um lugar vazio: {v['chave']} entra aqui como folha.",
+        vis=_sem_dados,
+    ),
+    Regra(
+        AVL, "ArvoreAVL._rebalancear", 'self.rotacoes["LL"] += 1',
+        texto=lambda v: (f"O nó {v['no'].chave} ficou com fator {_fator_do_no(v):+d}: o lado esquerdo está "
+                         "dois níveis mais alto, em linha reta. Rotação simples à direita."),
+        vis=_vis_da_rotacao,
+    ),
+    Regra(
+        AVL, "ArvoreAVL._rebalancear", 'self.rotacoes["RR"] += 1',
+        texto=lambda v: (f"O nó {v['no'].chave} ficou com fator {_fator_do_no(v):+d}: o lado direito está "
+                         "dois níveis mais alto, em linha reta. Rotação simples à esquerda."),
+        vis=_vis_da_rotacao,
+    ),
+    Regra(
+        AVL, "ArvoreAVL._rebalancear", 'self.rotacoes["LR"] += 1',
+        texto=lambda v: (f"O nó {v['no'].chave} ficou com fator {_fator_do_no(v):+d}, e o peso faz um joelho "
+                         "(esquerda, depois direita). Rotação dupla: à esquerda no filho, à direita no nó."),
+        vis=_vis_da_rotacao,
+    ),
+    Regra(
+        AVL, "ArvoreAVL._rebalancear", 'self.rotacoes["RL"] += 1',
+        texto=lambda v: (f"O nó {v['no'].chave} ficou com fator {_fator_do_no(v):+d}, e o peso faz um joelho "
+                         "(direita, depois esquerda). Rotação dupla: à direita no filho, à esquerda no nó."),
+        vis=_vis_da_rotacao,
+    ),
+]
+
+NOTAS.update({
+    (FASE4, "CofreDosEstados.responder"): "compara as chaves e as insere na AVL do cofre",
+    (FASE4, "CofreDosEstados.par_atual"): "o par que está sendo perguntado",
+    (FASE4, "explicar_diferenca"): "diz quais campos do estado diferem",
+    (AVL, "ArvoreAVL.altura"): "altura da árvore",
+    (AVL, "_altura"): "altura de uma subárvore (vazia = 0)",
+    (AVL, "_fator"): "fator de balanceamento de um nó",
+    (AVL, "_atualizar_altura"): "recalcula a altura do nó pelos filhos",
+    (AVL, "_rotacionar_direita"): "rotação simples à direita",
+    (AVL, "_rotacionar_esquerda"): "rotação simples à esquerda",
+})
+
 _POR_FUNCAO: dict[str, list[Regra]] = {}
 for _regra in REGRAS:
     _POR_FUNCAO.setdefault(_regra.funcao, []).append(_regra)

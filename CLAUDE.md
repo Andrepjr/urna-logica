@@ -33,13 +33,16 @@ urna_logica/
 ├── algoritmos/   ordenacao.py  busca.py
 ├── jogo/         regras_triagem.py  regras_mapa.py  fase1..5.py  progresso.py
 ├── interface/    menu.py  render.py
-├── dados/        gerador.py  triagem.json  mapa_veridia.json
-├── metricas/     benchmark.py
+├── interface_web/  servidor.py  api.py  sessao.py  gravador.py  narracao.py  resumos.py
+│   └── static/   index.html  estilo.css  app.js
+├── dados/        gerador.py  carregador.py  triagem.json  mapa_veridia.json
+├── metricas/     benchmark.py  resultados/
 ├── tests/
-└── docs/         arquitetura.md  enunciado.pdf  log_iag.md  prompts/
+└── docs/         arquitetura.md  interface-web.md  enunciado.pdf  log_iag.md
+                  prompts/  prototipo/  revisao/  estudo/
 ```
 
-A dependência só desce: `interface` → `jogo` → `algoritmos` → `estruturas` e `modelo`. Nada em `estruturas/` ou `algoritmos/` importa de `jogo/` ou `interface/`. `print` e `input` só existem em `interface/` e `main.py`.
+A dependência só desce: `interface` → `jogo` → `algoritmos` → `estruturas` e `modelo`. `interface_web` fica na mesma camada de `interface`: usa `jogo`, `algoritmos`, `estruturas` e `modelo`, e nada importa dela. A especificação da interface web está em `docs/interface-web.md`. Nada em `estruturas/` ou `algoritmos/` importa de `jogo/` ou `interface/`. `print` e `input` só existem em `interface/` e `main.py`.
 
 ## Convenções
 
@@ -52,7 +55,8 @@ A dependência só desce: `interface` → `jogo` → `algoritmos` → `estrutura
 ## Comandos (terminal é PowerShell no Windows)
 
 ```powershell
-python main.py                              # roda o jogo
+python main.py                              # roda o jogo no terminal
+python main.py --web                        # roda o jogo no navegador
 python -m unittest discover -s tests -v     # todos os testes
 python -m unittest tests.test_pilha -v      # um módulo
 python -m metricas.benchmark                # experimentos

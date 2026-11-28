@@ -56,6 +56,10 @@ O jogo foi executado só com as teclas vindas de um arquivo. Vale conferir uma v
 | D34 | formato da Fase 5 (etapas em qualquer ordem, relatório a qualquer momento) |
 | D38 | `print` dentro de `main()` do benchmark |
 
+### P6. Conferir a versão web ao lado do protótipo
+
+Abri as cinco fases no Chrome e não houve erro, mas a comparação visual lado a lado com `docs/prototipo/index.html` é sua. Pontos que eu sei que diferem estão em `incremento-8c.md` ("Diferenças em relação ao protótipo") e nas decisões D41 a D46. A largura de celular e a navegação por teclado seguem o CSS e o comportamento do protótipo, mas só testei em tela de computador.
+
 ## O que depende da professora
 
 São as perguntas que a própria arquitetura deixa em aberto na seção 11; o código segue a escolha provisória indicada lá.

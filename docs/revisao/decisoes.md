@@ -234,3 +234,38 @@ Cada item diz o que foi decidido, por quê e como trocar. As duas primeiras fora
 
 - **O que:** as telas das Fases 1 a 3 passaram a usar `mostrar_ordenacao`, `laco_da_triagem` e `laco_do_mapa`, que a Fase 5 também usa. As opções passaram a dizer "Reiniciar a triagem" e "Reiniciar o percurso".
 - **Por quê:** evitar duas cópias dos mesmos laços de tela, uma por fase.
+
+## Interface web (Incremento 8)
+
+### D41. A web segue o motor quando ele difere do protótipo
+
+- **O que:** em três pontos o protótipo se comportava diferente do código real, e a web faz como o código real: (a) na Fase 4, toda resposta avança para o par seguinte e quem erra reinicia a fase; (b) o relatório da Fase 5 tem as cinco verificações de `jogo/fase5.py`, sem a linha da Fase 4; (c) a tabela BFS × DFS tem nove linhas, porque `comparar_buscas` roda três buscas por cenário.
+- **Por quê:** o princípio da especificação é "um motor só": a web chama as mesmas funções do terminal. Mudar o motor para imitar o protótipo exigiria alterar `jogo/`.
+- **Como trocar:** só alterando as regras em `jogo/fase4.py` e `jogo/fase5.py`, o que mudaria também o terminal.
+
+### D42. Pares da Fase 4 corrigidos
+
+- **O que:** os pares passaram a ser os da seção 7 de `docs/interface-web.md` (G com e sem SEQ; B com energia 5 e 3; D por dois caminhos). Substitui a parte de D32 que descrevia o par "em D sem AUT".
+- **Por quê:** "em D sem AUT" é impossível neste mapa. Agora as seis situações são calculadas só com `percorrer`.
+
+### D43. O relatório da Fase 5 na web usa as Fases 1 a 3 da própria partida
+
+- **O que:** no terminal, a Fase 5 refaz as três etapas dentro dela (`AuditoriaFinal`). Na web, como no protótipo, o botão "Emitir relatório" aplica as mesmas cinco funções de verificação ao lote, à triagem e ao percurso já jogados nas Fases 1 a 3.
+- **Por quê:** é o desenho do protótipo, e as verificações são exatamente as do terminal. Um teste de paridade confere as cinco linhas contra a `AuditoriaFinal`.
+
+### D44. O desenho da AVL lê os nós da árvore
+
+- **O que:** `narracao.serializar_avl` percorre `arvore._raiz` e os nós para montar o desenho.
+- **Por quê:** a `ArvoreAVL` só oferece `desenhar()`, que devolve texto. Alterar `estruturas/avl.py` para expor a estrutura está fora do permitido neste incremento. A função só lê.
+- **Alternativa:** acrescentar à `ArvoreAVL` um método público que devolva a estrutura.
+
+### D45. Fontes da página
+
+- **O que:** a página usa as fontes do sistema; não empacotei os arquivos de Archivo, Public Sans e JetBrains Mono.
+- **Por quê:** a especificação permite essa alternativa, e assim nada foi baixado da internet. Os títulos ficam um pouco diferentes do protótipo.
+- **Como trocar:** colocar os `.woff2` em `interface_web/static/fontes/` e declarar `@font-face` no `estilo.css`; o servidor já entrega arquivos `.woff2`.
+
+### D46. Organização do código da interface web
+
+- **O que:** `print` só no `main.py` (o servidor não imprime); a posição dos locais no mapa fica no `app.js`, por ser só desenho; nomes de locais com mais de 13 letras aparecem no mapa só com a última palavra.
+- **Commits:** o Incremento 8a e o guia de estudo foram para commits próprios quando a Fase 1 na web foi validada.

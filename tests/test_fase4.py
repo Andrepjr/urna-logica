@@ -4,6 +4,7 @@ import unittest
 
 from dados.carregador import carregar_mapa
 from jogo.fase4 import CofreDosEstados, explicar_diferenca, montar_pares
+from jogo.regras_mapa import percorrer
 from modelo.estado import Estado
 
 # Respostas esperadas para "são o mesmo estado?", conforme a seção 8 da arquitetura.
@@ -22,23 +23,29 @@ class TestPares(unittest.TestCase):
     def test_sao_tres_pares(self):
         self.assertEqual(len(self.pares), 3)
 
-    def test_par_1_mesmo_vertice_com_e_sem_a_pista_aut(self):
+    def test_par_1_mesmo_local_e_energia_com_pistas_diferentes(self):
         primeira = self.pares[0].primeira.estado
         segunda = self.pares[0].segunda.estado
-        self.assertEqual(primeira.posicao, "D")
-        self.assertEqual(segunda.posicao, "D")
-        self.assertEqual(primeira.energia, segunda.energia)
-        self.assertIn("AUT", primeira.pistas)
-        self.assertNotIn("AUT", segunda.pistas)
-        self.assertEqual(segunda.portas, frozenset({"C-E", "D-E"}))
+        self.assertEqual((primeira.posicao, segunda.posicao), ("G", "G"))
+        self.assertEqual((primeira.energia, segunda.energia), (4, 4))
+        self.assertEqual(primeira.pistas, frozenset({"SEQ"}))
+        self.assertEqual(segunda.pistas, frozenset())
         self.assertNotEqual(primeira.chave(), segunda.chave())
 
-    def test_par_2_mesmo_vertice_com_energias_diferentes(self):
+    def test_par_2_mesmo_local_e_pistas_com_energias_diferentes(self):
         primeira = self.pares[1].primeira.estado
         segunda = self.pares[1].segunda.estado
-        self.assertEqual(primeira, estado("A", energia=6))
-        self.assertEqual(segunda, estado("A", energia=4))
+        self.assertEqual(primeira, estado("B", ["SEQ"], ["C-E", "D-E"], 5))
+        self.assertEqual(segunda, estado("B", ["SEQ"], ["C-E", "D-E"], 3))
         self.assertNotEqual(primeira.chave(), segunda.chave())
+
+    def test_todas_as_situacoes_sao_alcancaveis_andando_pelo_mapa(self):
+        """Nenhuma situação é montada à mão: cada descrição traz a trilha que leva até ela."""
+        mapa = carregar_mapa()
+        for par in self.pares:
+            for configuracao in (par.primeira, par.segunda):
+                trilha = configuracao.descricao.split("vindo por ")[1].split("-")
+                self.assertEqual(percorrer(mapa, trilha), configuracao.estado)
 
     def test_par_3_caminhos_diferentes_levam_ao_mesmo_estado(self):
         par = self.pares[2]

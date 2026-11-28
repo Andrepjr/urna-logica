@@ -9,16 +9,18 @@ segunda como duplicata.
 from dataclasses import dataclass
 
 from estruturas.avl import ArvoreAVL
-from jogo.regras_mapa import estado_inicial, percorrer, portas_da_pista
+from jogo.regras_mapa import percorrer
 from modelo.estado import Estado
 from modelo.grafo import Mapa
 
 # Trilhas no mapa de Verídia que produzem as configurações do enigma.
-# São as perguntas da fase; cada estado é calculado por `percorrer`.
-TRILHA_ATE_A_AUTENTICACAO = ["A", "B", "D"]
-TRILHA_DE_IDA_E_VOLTA = ["A", "C", "A"]
-TRILHA_REPETINDO_O_COMECO = ["A", "B", "A", "B", "D"]
-TRILHA_PELO_POSTO = ["A", "B", "G", "B", "D"]
+# São as perguntas da fase; cada estado é calculado por `percorrer`, ou seja,
+# todas as seis situações podem ser alcançadas andando pelo mapa.
+PARES_DE_TRILHAS = [
+    (["A", "B", "G"], ["A", "C", "G"]),                       # mesmo local e energia; só a primeira tem SEQ
+    (["A", "B"], ["A", "B", "A", "B"]),                       # mesmo local e pistas; energias 5 e 3
+    (["A", "B", "A", "B", "D"], ["A", "B", "G", "B", "D"]),   # caminhos diferentes, mesmo estado
+]
 
 
 @dataclass(frozen=True)
@@ -51,36 +53,18 @@ class Veredito:
 def montar_pares(mapa: Mapa) -> list[Par]:
     """Monta os três pares do enigma aplicando as trilhas com as regras do mapa.
 
-    1. Mesmo vértice, com e sem a pista que ele guarda.
-    2. Mesmo vértice e mesmas pistas, com energias diferentes.
+    1. Mesmo local e mesma energia, com pistas diferentes.
+    2. Mesmo local e mesmas pistas, com energias diferentes.
     3. Mesmo estado alcançado por dois caminhos diferentes.
+    O custo é o de `percorrer`: um `aplicar` por passo de cada trilha.
     """
-    com_pista = percorrer(mapa, TRILHA_ATE_A_AUTENTICACAO)
-    pista = mapa.grafo.pista(com_pista.posicao)
-    sem_pista = Estado(
-        posicao=com_pista.posicao,
-        pistas=com_pista.pistas - {pista},
-        portas=com_pista.portas - frozenset(portas_da_pista(pista, mapa.grafo)),
-        energia=com_pista.energia,
-    )
-    inicial = estado_inicial(mapa)
-    ida_e_volta = percorrer(mapa, TRILHA_DE_IDA_E_VOLTA)
-    por_um_caminho = percorrer(mapa, TRILHA_REPETINDO_O_COMECO)
-    por_outro_caminho = percorrer(mapa, TRILHA_PELO_POSTO)
-    return [
-        Par(
-            Configuracao(f"chegou por {_seta(TRILHA_ATE_A_AUTENTICACAO)}", com_pista),
-            Configuracao(f"mesma posição e energia, mas sem a pista {pista}", sem_pista),
-        ),
-        Par(
-            Configuracao("acabou de começar a auditoria", inicial),
-            Configuracao(f"foi e voltou por {_seta(TRILHA_DE_IDA_E_VOLTA)}", ida_e_volta),
-        ),
-        Par(
-            Configuracao(f"chegou por {_seta(TRILHA_REPETINDO_O_COMECO)}", por_um_caminho),
-            Configuracao(f"chegou por {_seta(TRILHA_PELO_POSTO)}", por_outro_caminho),
-        ),
-    ]
+    pares = []
+    for primeira, segunda in PARES_DE_TRILHAS:
+        pares.append(Par(
+            Configuracao(f"em {primeira[-1]}, vindo por {_seta(primeira)}", percorrer(mapa, primeira)),
+            Configuracao(f"em {segunda[-1]}, vindo por {_seta(segunda)}", percorrer(mapa, segunda)),
+        ))
+    return pares
 
 
 def explicar_diferenca(primeiro: Estado, segundo: Estado) -> str:

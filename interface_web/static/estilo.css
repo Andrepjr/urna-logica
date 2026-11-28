@@ -213,5 +213,3 @@ table.lote tr.fora td{opacity:.38}
 .seg button{min-height:44px;padding:0 12px;border:none;background:var(--m-2);color:var(--m-mut);cursor:pointer;font-family:var(--mono);font-size:11.5px;letter-spacing:.04em;text-transform:uppercase}
 .seg button+button{border-left:1px solid var(--m-rule)}.seg button.on{background:var(--m-ink);color:var(--m-bg);font-weight:700}
 @media (prefers-reduced-motion:reduce){.btn{transition:none}}
-/* fases que ainda não estão na versão web */
-.navb:disabled,.indice button:disabled{opacity:.45;cursor:not-allowed}

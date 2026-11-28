@@ -42,6 +42,16 @@ class TestRegras(unittest.TestCase):
                        "ExploracaoDoMapa.desfazer", "explicar_bloqueio", "aplicar", "bfs", "_visitar"):
             self.assertTrue(narracao.tem_regras(funcao), funcao)
 
+    def test_ha_regras_para_o_cofre_e_para_a_avl(self):
+        for funcao in ("CofreDosEstados.responder", "ArvoreAVL.inserir", "ArvoreAVL._inserir",
+                       "ArvoreAVL._rebalancear"):
+            self.assertTrue(narracao.tem_regras(funcao), funcao)
+
+    def test_ha_uma_regra_para_cada_tipo_de_rotacao(self):
+        trechos = [regra.trecho for regra in narracao.REGRAS if regra.funcao == "ArvoreAVL._rebalancear"]
+        for caso in ("LL", "RR", "LR", "RL"):
+            self.assertIn(f'self.rotacoes["{caso}"] += 1', trechos)
+
     def test_so_regras_de_funcao_recursiva_pedem_a_pilha_de_chamadas(self):
         com_pilha = {regra.funcao for regra in narracao.REGRAS if regra.pilha}
         self.assertEqual(com_pilha, {"_visitar"})

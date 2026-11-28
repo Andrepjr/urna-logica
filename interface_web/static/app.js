@@ -5,11 +5,11 @@
 
 /* ===== Estado da página ===== */
 const FASES = ['Arquivo', 'Triagem', 'Mapa', 'Cofre', 'Auditoria'];
-const FASES_NA_WEB = 3;   // fases já jogáveis no navegador; as demais continuam no terminal
 const VELS = { lento: 650, normal: 260, rapido: 80 };
 const S = {
   rota: 'inicio', seed: null, selos: [false, false, false, false, false], selosAntes: null,
-  intros: {}, f1: null, f2: null, f3: null, escolha: { criterio: 'zona', algoritmo: 'bubble' },
+  intros: {}, f1: null, f2: null, f3: null, f4: null, f5: null,
+  escolha: { criterio: 'zona', algoritmo: 'bubble', numero: '40' },
   painel: { resumo: [], tecnico: { conceito: '', chips: [], custo: null, valores: [], chamadas: [] } },
   passos: [], pi: 0, tocando: false, vel: 'normal', timer: null,
   cod: null,          // função escolhida na lista "Funções desta jogada", ou null para seguir o passo
@@ -31,14 +31,14 @@ async function pedir(caminho, corpo) {
 }
 async function carregarJogo() {
   const jogo = await pedir('/api/jogo');
-  S.seed = jogo.seed; S.selos = jogo.selos; S.intros = jogo.intros; S.f1 = jogo.fases['1']; S.f2 = jogo.fases['2']; S.f3 = jogo.fases['3'];
+  S.seed = jogo.seed; S.selos = jogo.selos; S.intros = jogo.intros; S.f1 = jogo.fases['1']; S.f2 = jogo.fases['2']; S.f3 = jogo.fases['3']; S.f4 = jogo.fases['4']; S.f5 = jogo.fases['5'];
   document.getElementById('lote-id').textContent = 'lote ' + jogo.seed;
 }
 async function acao(fase, tipo, params) {
   parar(); S.selosAntes = S.selos.slice(); S.aviso = null;
   try {
     const r = await pedir('/api/acao', { fase, tipo, params: params || {} });
-    S.selos = r.selos; S.msg = tipo === 'reiniciar' ? null : { texto: r.mensagem, ok: r.ok };
+    S.selos = r.selos; S.msg = tipo === 'reiniciar' || tipo === 'avl_esvaziar' ? null : { texto: r.mensagem, ok: r.ok };
     S['f' + fase] = r.estado;
     painel(r.resumo, r.tecnico, r.passos);
   } catch (erro) {
@@ -91,18 +91,16 @@ function ir(rota) {
   try { history.replaceState(null, '', '#' + rota); } catch (e) { location.hash = rota; }
   window.scrollTo(0, 0);
 }
-const rotaValida = r => r === 'inicio' || (/^fase-[1-5]$/.test(r) && Number(r.slice(5)) <= FASES_NA_WEB);
+const rotaValida = r => r === 'inicio' || /^fase-[1-5]$/.test(r);
 
 /* ===== Desenho: cabeçalho, navegação e tela inicial ===== */
 function cab(n, titulo, lead) {
   return '<header class="cab"><div class="cab-l"><p class="eyebrow"><span class="code-tag">F' + n + '</span>Fase ' + n + ' de 5</p><h1>' + titulo + '</h1><p class="lead">' + lead + '</p></div>' +
     (temSelo(n - 1) ? '<div class="stamp" role="img" aria-label="Selo ' + n + ' conquistado"><b>Selo ' + n + '</b><span>conferido</span></div>' : '') + '</header>';
 }
-const NO_TERMINAL = 'Esta fase ainda não está na versão web. Jogue-a no terminal: python main.py';
 function vNav() {
   return '<nav class="nav" aria-label="Fases"><button class="navb' + (S.rota === 'inicio' ? ' on' : '') + '" data-a="ir" data-r="inicio"><span class="num">00</span>Início</button>' +
-    FASES.map((n, i) => '<button class="navb' + (S.rota === 'fase-' + (i + 1) ? ' on' : '') + '" data-a="ir" data-r="fase-' + (i + 1) + '"' +
-      (i < FASES_NA_WEB ? '' : ' disabled title="' + NO_TERMINAL + '"') + '><span class="num">' + NUM(i + 1) + '</span>' + n + '</button>').join('') + '</nav>';
+    FASES.map((n, i) => '<button class="navb' + (S.rota === 'fase-' + (i + 1) ? ' on' : '') + '" data-a="ir" data-r="fase-' + (i + 1) + '"><span class="num">' + NUM(i + 1) + '</span>' + n + '</button>').join('') + '</nav>';
 }
 function vSelos() { return S.selos.map((_, i) => temSelo(i)).map((s, i) => '<span class="sl' + (s ? ' tem' : '') + '" title="Selo ' + (i + 1) + (s ? ' conquistado' : ' pendente') + '">' + (i + 1) + '</span>').join(''); }
 function vMsg(msg, tipo) { return msg ? '<div class="msg ' + tipo + '" role="status">' + esc(msg) + '</div>' : ''; }
@@ -111,8 +109,7 @@ function vInicio() {
   return '<header class="hero"><p class="eyebrow"><span class="code-tag">CIV</span>Processo de verificação · Verídia, 2042</p><h1 class="mega">O enigma da eleição de Verídia</h1><p class="lead">Uma falha de sincronização embaralhou os registros da auditoria de Verídia, uma cidade fictícia. Recupere os cinco selos, um por fase. Nada aqui se refere a eleições reais.</p>' +
     '<div class="row"><button class="btn pri" data-a="ir" data-r="fase-1">Abrir a Fase 1</button></div></header>' +
     '<section class="card"><h2>Índice do processo</h2><ol class="indice">' +
-    itens.map((f, i) => { const naWeb = i < FASES_NA_WEB;
-      return '<li><button data-a="ir" data-r="fase-' + (i + 1) + '"' + (naWeb ? '' : ' disabled title="' + NO_TERMINAL + '"') + '><span class="n">' + NUM(i + 1) + '</span><span class="t">' + f[0] + '<span class="x">' + f[1] + '</span></span><span class="d" aria-hidden="true"></span><span class="s' + (S.selos[i] ? ' ok' : '') + '">' + (S.selos[i] ? 'selo conquistado' : naWeb ? 'a jogar' : 'no terminal') + '</span></button></li>'; }).join('') + '</ol></section>';
+    itens.map((f, i) => '<li><button data-a="ir" data-r="fase-' + (i + 1) + '"><span class="n">' + NUM(i + 1) + '</span><span class="t">' + f[0] + '<span class="x">' + f[1] + '</span></span><span class="d" aria-hidden="true"></span><span class="s' + (S.selos[i] ? ' ok' : '') + '">' + (S.selos[i] ? 'selo conquistado' : 'a jogar') + '</span></button></li>').join('') + '</ol></section>';
 }
 
 /* ===== Desenho: Fase 1 ===== */
@@ -228,6 +225,51 @@ function vF3() {
   return h + '</section>';
 }
 
+/* ===== Desenho: Fase 4 ===== */
+function vAvl(raiz, foco) {
+  if (!raiz) return '<p class="vazio">Árvore vazia. Insira um número.</p>';
+  /* Posição de cada nó: a coluna vem do percurso em ordem; a linha, da profundidade. */
+  const nos = []; let i = 0, alt = 0;
+  const andar = (n, d, pai) => { if (!n) return; andar(n.e, d + 1, n); n._x = i++; n._d = d; if (d + 1 > alt) alt = d + 1; nos.push([n, pai]); andar(n.d, d + 1, n); };
+  andar(raiz, 0, null);
+  const W = Math.max(320, i * 62), H = alt * 64 + 16, px = n => 31 + n._x * 62 + (W - i * 62) / 2, py = n => 30 + n._d * 64;
+  let g = '';
+  nos.forEach(([n, p]) => { if (p) g += '<line class="ar" x1="' + px(p) + '" y1="' + (py(p) + 20) + '" x2="' + px(n) + '" y2="' + (py(n) - 20) + '"></line>'; });
+  nos.forEach(([n]) => { g += '<g class="no avl' + (n.k === foco ? ' exp' : '') + (Math.abs(n.fb) > 1 ? ' ruim' : '') + '"><rect x="' + (px(n) - 27) + '" y="' + (py(n) - 20) + '" width="54" height="40" rx="8"></rect><text class="nm" x="' + px(n) + '" y="' + (py(n) - 3) + '" text-anchor="middle">' + esc(n.k) + '</text><text class="sb" x="' + px(n) + '" y="' + (py(n) + 12) + '" text-anchor="middle">h' + n.h + ' · FB ' + (n.fb > 0 ? '+' : '') + n.fb + '</text></g>'; });
+  return '<div class="scroll"><svg class="arvore" viewBox="0 0 ' + W + ' ' + H + '" style="width:' + W + 'px;max-width:none" role="img" aria-label="Árvore AVL com ' + nos.length + ' nós">' + g + '</svg></div>';
+}
+function vF4() {
+  const f = S.f4, pronto = fim(), v = vis(), sn = snap();
+  /* Durante uma inserção no laboratório, o retrato do passo é a própria árvore. */
+  const arvore = sn !== undefined && (sn === null || sn.k !== undefined) ? sn : f.arvore;
+  const animandoPar = !pronto && S.passos.some(p => p.vis.lado !== undefined);
+  let h = cab(4, 'O Cofre dos Estados', 'Um estado é local, pistas, portas e energia. O caminho que levou até ele não conta. Diga se as duas situações são o mesmo estado.');
+  if (pronto && S.msg) h += vMsg(S.msg.texto, S.msg.ok ? 'ok' : 'erro');
+  const par = animandoPar && f.ultimo ? f.ultimo.par : f.par, numero = animandoPar && f.ultimo ? f.ultimo.numero : f.indice + 1;
+  if (par) {
+    const sit = (x, lado) => '<div class="sit' + (v.lado === lado ? ' foco' : '') + '"><b>' + esc(x.rot) + '</b><span>Local: ' + esc(x.pos) + ' · ' + esc(x.nome) + '</span><span>Pistas: ' + (x.pistas.join(', ') || 'nenhuma') + '</span><span>Energia: ' + x.energia + '</span></div>';
+    h += '<section class="card"><h2>Par ' + numero + ' de ' + f.total + '</h2><div class="duas">' + sit(par.a, 0) + sit(par.b, 1) + '</div><div class="row"><button class="btn pri" data-a="f4" data-r="iguais">São o mesmo estado</button><button class="btn pri" data-a="f4" data-r="diferentes">São estados diferentes</button><span class="sp"></span><button class="btn" data-a="f4-reset">Reiniciar fase</button></div></section>';
+  } else {
+    h += '<section class="card"><h2>Pares respondidos</h2><p class="mut">Você acertou ' + f.acertos + ' de ' + f.total + ' pares.' + (f.venceu ? '' : ' Para o selo é preciso acertar todos.') + '</p><div class="row"><button class="btn" data-a="f4-reset">Reiniciar fase</button></div></section>';
+  }
+  h += '<section class="card"><h2>Laboratório da AVL</h2><p class="mut">Insira números e veja a árvore se reequilibrar. Não vale selo; é para entender as rotações. Nós em vermelho estão desequilibrados.</p><div class="form"><div class="campo"><label for="avlv">Número</label><input id="avlv" type="number" inputmode="numeric" data-c="numero" value="' + esc(S.escolha.numero) + '"></div><button class="btn pri" data-a="avl-ins">Inserir</button><button class="btn" data-a="avl-seq" data-s="10,20,30">Inserir 10, 20, 30</button><button class="btn" data-a="avl-seq" data-s="30,10,20">Inserir 30, 10, 20</button><button class="btn" data-a="avl-reset">Esvaziar</button></div>' + vAvl(arvore, v.no) +
+    (f.log.length && pronto ? '<ul class="log">' + f.log.map(l => '<li>' + esc(l) + '</li>').join('') + '</ul>' : '') + '</section>';
+  return h;
+}
+
+/* ===== Desenho: Fase 5 ===== */
+function vF5() {
+  const r = S.f5.relatorio;
+  let h = cab(5, 'A Auditoria Final', 'O relatório confere cada etapa pelas regras e compara as buscas em três cenários de energia.') + '<div class="row"><button class="btn pri" data-a="f5">Emitir relatório de encerramento</button></div>';
+  if (!r) return h;
+  if (S.msg) h += vMsg(S.msg.texto, S.msg.ok ? 'ok' : 'erro');
+  h += '<section class="card"><h2>Verificações</h2><ul class="checks">' + r.verificacoes.map(c => '<li class="' + (c.passou ? 'sim' : 'nao') + '"><b>' + (c.passou ? 'Confere' : 'Pendente') + '</b><span>' + esc(c.descricao) + ' <span class="mut">(' + esc(c.detalhe) + ')</span></span></li>').join('') + '</ul></section>';
+  const maior = Math.max.apply(null, r.linhas.map(x => x.expandidos));
+  h += '<section class="card"><h2>BFS contra DFS</h2><p class="mut">Linhas ordenadas por estados expandidos, com o Merge Sort do próprio jogo.</p><div class="scroll"><table><thead><tr><th>Busca</th><th>Cenário</th><th>Caminho</th><th>Custo</th><th>Estados expandidos</th><th>Repetidos barrados</th></tr></thead><tbody>' +
+    r.linhas.map(x => '<tr><td>' + esc(x.algoritmo) + '</td><td>' + esc(x.cenario) + '</td><td>' + (x.caminho ? x.caminho.join(' → ') : 'sem solução') + '</td><td>' + (x.caminho ? x.custo : '—') + '</td><td><span class="barra"><i style="width:' + (x.expandidos / maior * 100) + '%"></i></span><span class="bn">' + x.expandidos + '</span></td><td>' + x.repetidos + '</td></tr>').join('') + '</tbody></table></div></section>';
+  return h;
+}
+
 /* ===== Desenho: barra de transporte ===== */
 const IC = {
   ant: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2.5v14H6zM19 5v14l-9.5-7z"/></svg>',
@@ -284,7 +326,7 @@ function vMaquina() {
 }
 /* semDock = true evita recriar a barra de transporte enquanto o usuário a arrasta. */
 function desenhar(semDock) {
-  const telas = { inicio: vInicio, 'fase-1': vF1, 'fase-2': vF2, 'fase-3': vF3 };
+  const telas = { inicio: vInicio, 'fase-1': vF1, 'fase-2': vF2, 'fase-3': vF3, 'fase-4': vF4, 'fase-5': vF5 };
   document.getElementById('nav').innerHTML = vNav();
   document.getElementById('selos').innerHTML = vSelos();
   document.getElementById('jogo').innerHTML = (telas[S.rota] || vInicio)();
@@ -317,10 +359,17 @@ function agir(el) {
   if (a === 'f3-desfazer') return acao(3, 'desfazer');
   if (a === 'f3-reset') return acao(3, 'reiniciar');
   if (a === 'f3-solver') return acao(3, 'solver', { algoritmo: el.dataset.g });
+  if (a === 'f4') return acao(4, 'responder', { resposta: el.dataset.r });
+  if (a === 'f4-reset') return acao(4, 'reiniciar');
+  if (a === 'avl-ins') { const n = parseInt(S.escolha.numero, 10); if (!isNaN(n)) return acao(4, 'avl_inserir', { valores: [n] }); return; }
+  if (a === 'avl-seq') return acao(4, 'avl_inserir', { valores: el.dataset.s.split(',').map(Number) });
+  if (a === 'avl-reset') return acao(4, 'avl_esvaziar');
+  if (a === 'f5') return acao(5, 'relatorio');
 }
 document.addEventListener('click', ev => { const el = ev.target.closest('[data-a]'); if (el && !el.disabled) agir(el); });
 document.addEventListener('change', ev => { const c = ev.target.dataset && ev.target.dataset.c; if (c) S.escolha[c] = ev.target.value; if (ev.target.id === 'scrub') desenhar(); });
-document.addEventListener('input', ev => { if (ev.target.id === 'scrub') { parar(); S.cod = null; S.pi = Number(ev.target.value); desenhar(true); } });
+document.addEventListener('input', ev => { const c = ev.target.dataset && ev.target.dataset.c; if (c && ev.target.tagName === 'INPUT') S.escolha[c] = ev.target.value;
+  if (ev.target.id === 'scrub') { parar(); S.cod = null; S.pi = Number(ev.target.value); desenhar(true); } });
 /* Os locais do mapa são desenhos (SVG): Enter ou espaço valem como clique. */
 document.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('g[data-a]')) { ev.preventDefault(); agir(ev.target); } });
 document.addEventListener('keydown', ev => {

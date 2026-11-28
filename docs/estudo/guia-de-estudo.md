@@ -28,6 +28,7 @@ Ninguém precisa ser especialista para acompanhar. Cada capítulo começa com um
 - [9. Perguntas que o enunciado manda saber responder](#9-perguntas-que-o-enunciado-manda-saber-responder)
 - [10. Roteiro de apresentação](#10-roteiro-de-apresentação)
 - [11. Glossário](#11-glossário)
+- [12. A interface web](#12-a-interface-web)
 
 ---
 
@@ -1978,32 +1979,34 @@ A chave funciona na AVL sem comparador especial porque é uma tupla, e o Python 
 
 ### 6.9 Fase 4 — O Cofre dos Estados
 
-O jogo mostra três pares de configurações e pergunta: "são o mesmo estado?".
+O jogo mostra três pares de situações e pergunta: "são o mesmo estado?".
 
-[`montar_pares(mapa)`](../../jogo/fase4.py#L51) calcula as configurações aplicando trilhas com `percorrer`, ou seja, com as regras do mapa:
+[`montar_pares(mapa)`](../../jogo/fase4.py) calcula as seis situações aplicando trilhas com `percorrer`, ou seja, com as regras do mapa. Todas são alcançáveis andando:
 
-| Par | Configuração 1 | Configuração 2 | Resposta |
+| Par | Situação 1 | Situação 2 | Resposta |
 | --- | --- | --- | --- |
-| 1 | chegou em D por A-B-D (tem AUT e SEQ, energia 4) | mesma posição e energia, **sem a pista AUT** | diferentes |
-| 2 | início: em A, energia 6, sem pistas | foi e voltou por A-C-A: em A, energia 4, sem pistas | diferentes |
-| 3 | chegou em D por A-B-A-B-D | chegou em D por A-B-G-B-D | **iguais** |
+| 1 | em G, vindo por A-B-G (tem a pista SEQ, energia 4) | em G, vindo por A-C-G (sem pistas, energia 4) | diferentes |
+| 2 | em B, vindo por A-B (energia 5) | em B, vindo por A-B-A-B (energia 3) | diferentes |
+| 3 | em D, vindo por A-B-A-B-D | em D, vindo por A-B-G-B-D | **iguais** |
 
 As chaves reais:
 
 ```
-Par 1:  ('D', ('AUT', 'SEQ'), ('C-E', 'D-E', 'E-F', 'F-I'), 4)
-        ('D', ('SEQ',), ('C-E', 'D-E'), 4)                        pistas e portas diferem
+Par 1:  ('G', ('SEQ',), ('C-E', 'D-E'), 4)
+        ('G', (), (), 4)                                          pistas e portas diferem
 
-Par 2:  ('A', (), (), 6)
-        ('A', (), (), 4)                                          a energia difere
+Par 2:  ('B', ('SEQ',), ('C-E', 'D-E'), 5)
+        ('B', ('SEQ',), ('C-E', 'D-E'), 3)                        a energia difere
 
 Par 3:  ('D', ('AUT', 'SEQ'), ('C-E', 'D-E', 'E-F', 'F-I'), 2)
         ('D', ('AUT', 'SEQ'), ('C-E', 'D-E', 'E-F', 'F-I'), 2)    idênticas
 ```
 
-No par 1, a configuração "em D sem AUT" não pode ser alcançada andando (entrar em D sempre coleta AUT); ela é montada tirando a pista do estado de A-B-D. No par 2, o caminho A-C-A foi escolhido porque chega em A com energia 4 **sem coletar nenhuma pista**, isolando o efeito da energia.
+No par 1, as duas pessoas estão no mesmo local com a mesma energia, mas só quem passou por B tem a pista SEQ: só ela consegue entrar em E. No par 2, o local e as pistas são iguais, mas com 3 de energia se alcança menos lugares do que com 5.
 
-[`CofreDosEstados.responder(resposta_iguais)`](../../jogo/fase4.py#L122):
+Uma versão anterior usava o par "em D com AUT × em D sem AUT". Ele foi trocado porque "em D sem AUT" é impossível neste mapa: entrar em D sempre coleta a AUT.
+
+[`CofreDosEstados.responder(resposta_iguais)`](../../jogo/fase4.py):
 
 ```python
 chave_primeira = par.primeira.estado.chave()
@@ -2017,7 +2020,7 @@ segunda_inserida = self.arvore.inserir(chave_segunda)
 
 **A resposta certa não está escrita no código do jogo.** Ela sai de `chave_primeira == chave_segunda`. Depois o jogo insere as duas chaves na AVL e mostra o que aconteceu: nos pares 1 e 2 as duas inserções são aceitas; no par 3 a segunda é **recusada como duplicata**. É a AVL demonstrando, na frente do jogador, a mesma coisa que ela faz para o solver.
 
-[`explicar_diferenca`](../../jogo/fase4.py#L86) compara os quatro campos e monta a explicação ("muda a energia; …" ou "posição, pistas, portas e energia são iguais; o caminho percorrido não faz parte do estado"). O selo sai quando o jogador acerta os três pares (`venceu()`).
+[`explicar_diferenca`](../../jogo/fase4.py) compara os quatro campos e monta a explicação ("muda a energia; …" ou "posição, pistas, portas e energia são iguais; o caminho percorrido não faz parte do estado"). Toda resposta avança para o par seguinte; o selo sai quando o jogador acerta os três (`venceu()`), e quem erra reinicia a fase.
 
 ### 6.10 Perguntas
 
@@ -2519,7 +2522,7 @@ As duas custam O(h), onde h é a altura: descem um nível por comparação. A AV
 
 **20. "Mostrar que essas configurações não podem receber a mesma chave" e "identificar quando duas configurações são realmente equivalentes".**
 
-É a Fase 4. Em D com AUT e em D sem AUT têm chaves diferentes (as pistas diferem) e as duas são aceitas pela AVL. Em D por A-B-A-B-D e em D por A-B-G-B-D têm a mesma chave, e a AVL recusa a segunda.
+É a Fase 4. Em G com a pista SEQ e em G sem ela têm chaves diferentes (as pistas diferem) e as duas são aceitas pela AVL. Em D por A-B-A-B-D e em D por A-B-G-B-D têm a mesma chave, e a AVL recusa a segunda.
 
 **21. "Apresentar uma sequência de inserções que provoque rotação, os desenhos antes e depois, a busca por chave existente e por chave inexistente."**
 
@@ -2723,3 +2726,57 @@ Em ordem alfabética. Entre parênteses, onde o termo aparece no guia.
 | **Vértice** | Ponto de um grafo. No jogo, um local do mapa. (4.1) |
 | **Vetor** | Sequência de itens com acesso por posição. No projeto, a `list` do Python que guarda os registros. (2.1) |
 | **Visitados** | Registro dos estados que a busca já examinou. No projeto, é a AVL. (4.2, 6.8) |
+
+---
+
+## 12. A interface web
+
+> **Em palavras simples**
+>
+> A versão web é uma segunda "casca" para o mesmo jogo. Ela não tem regras próprias: cada clique vira um pedido ao servidor, o servidor chama as mesmas funções que o terminal chama, e devolve o que aconteceu. A novidade é que, enquanto a jogada roda, um "espião" anota quais linhas do código foram executadas. Com essas anotações a página mostra a jogada em câmera lenta: o jogo, uma frase simples e a linha real do código andando juntos.
+>
+> **Se só lembrar de uma coisa:** o código que aparece na tela é o arquivo de verdade do projeto, e nada em `estruturas/`, `algoritmos/`, `modelo/` ou `jogo/` foi alterado para a web funcionar.
+
+Abrir: `python main.py --web`. Arquivos em [interface_web/](../../interface_web/).
+
+| Arquivo | O que faz, em uma frase |
+| --- | --- |
+| [servidor.py](../../interface_web/servidor.py) | servidor HTTP da biblioteca padrão, só na própria máquina; entrega a página e atende os pedidos |
+| [api.py](../../interface_web/api.py) | traduz cada clique em uma chamada ao motor do jogo e monta a resposta |
+| [sessao.py](../../interface_web/sessao.py) | guarda a partida em memória, com os mesmos objetos do terminal (`Triagem`, `ExploracaoDoMapa`, `CofreDosEstados`) |
+| [gravador.py](../../interface_web/gravador.py) | o "espião": usa `sys.settrace` para saber cada linha executada durante a jogada |
+| [narracao.py](../../interface_web/narracao.py) | as regras "quando a função X estiver na linha que contém Y, diga esta frase" |
+| [resumos.py](../../interface_web/resumos.py) | os textos de resumo de cada jogada |
+| [static/app.js](../../interface_web/static/app.js) | desenha a página; não decide nenhuma regra de jogo |
+
+**Como a gravação funciona**
+
+1. O Python tem um recurso de depuração, `sys.settrace`, que avisa uma função nossa antes de cada linha ser executada.
+2. O gravador liga o aviso, chama a ação do jogo normalmente e desliga no fim (em um `try/finally`, para desligar mesmo se der erro).
+3. A cada linha, ele procura uma regra em `narracao.py` para aquela função e aquele trecho de texto. Se achar, anota um passo: arquivo, função, número real da linha, a frase e os dados para o desenho.
+4. A regra casa pelo **texto** da linha, não pelo número. Um teste confere que todo trecho ainda existe no código: se alguém editar a função e apagar a linha, o teste avisa.
+5. O aviso chega **antes** de a linha rodar. Para mostrar o efeito da linha (uma troca, uma inserção), a regra é do tipo "depois": o gravador segura o passo e o completa no aviso seguinte.
+
+**Perguntas prováveis**
+
+<details><summary>A web tem uma cópia das regras do jogo em JavaScript?</summary>
+
+Não. O JavaScript só desenha. Toda jogada vai ao servidor, que chama as funções de `jogo/` e `algoritmos/`, as mesmas do terminal. Os testes de `tests/test_paridade.py` fazem a mesma sequência de jogadas pela web e direto no motor e comparam o estado final e os selos.
+</details>
+
+<details><summary>Como a tela sabe qual linha do código está rodando, sem alterar o código?</summary>
+
+Pelo `sys.settrace`: o Python avisa o gravador a cada linha executada, informando o arquivo e o número da linha. O código observado não precisa de nenhuma chamada extra.
+</details>
+
+<details><summary>Gravar os passos muda o resultado da jogada?</summary>
+
+Não. As regras de narração só leem as variáveis; nunca alteram. Há testes comparando comparações, movimentações, movimentos e buscas com e sem gravação.
+</details>
+
+<details><summary>Por que o solver não mostra cada regra aplicada?</summary>
+
+Porque seriam milhares de passos. No solver o gravador narra só as linhas da busca (`bfs` e `_visitar`); as regras do mapa rodam normalmente, sem virar passo. A lista de funções chamadas continua completa.
+</details>
+
+Explicação detalhada, com perguntas de verificação: `docs/revisao/incremento-8b.md` e `incremento-8c.md`. A especificação está em `docs/interface-web.md`.

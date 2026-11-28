@@ -6,16 +6,27 @@ de volta. A execução é observada pelo gravador para gerar os passos.
 """
 
 import ast
+import dataclasses
 import os
 
 from algoritmos.ordenacao import merge_sort
 from estruturas.avl import ArvoreAVL
-from interface_web import resumos
+from interface_web import narracao, resumos
 from interface_web.gravador import RAIZ_DO_PROJETO, gravar, passo_manual
 from interface_web.sessao import Sessao
 from jogo.fase1 import ALGORITMOS, CRITERIOS, chave_auditoria, ordenar_lote
 from jogo.fase2 import ACEITAR, DESCARTAR, RECUPERAR, RETER
 from jogo.fase3 import ALGORITMOS_DE_BUSCA, resolver
+from jogo.fase5 import (
+    RelatorioDeEncerramento,
+    comparar_buscas,
+    limite_de_estados,
+    verificar_caminho,
+    verificar_custodia,
+    verificar_lote_integro,
+    verificar_lote_ordenado,
+    verificar_pistas,
+)
 from jogo.progresso import TOTAL_DE_FASES
 from jogo.regras_mapa import acoes_validas
 from modelo.registro import Registro
@@ -28,6 +39,12 @@ TIPOS_DA_TRIAGEM = {"aceitar": ACEITAR, "reter": RETER, "recuperar": RECUPERAR, 
 INDICE_DA_BUSCA = {"bfs": 0, "dfs": 1}
 # No solver só a busca é narrada; as regras aplicadas dentro dela rodam sem virar passo.
 FUNCOES_NARRADAS_NO_SOLVER = ("bfs", "_visitar")
+# Em um movimento do mapa, a consulta à AVL de visitados não é narrada nó a nó.
+FUNCOES_NARRADAS_NO_MOVIMENTO = ("ExploracaoDoMapa.mover", "explicar_bloqueio", "aplicar")
+FUNCOES_NARRADAS_NA_AVL = ("ArvoreAVL.inserir", "ArvoreAVL._inserir", "ArvoreAVL._rebalancear")
+MAIOR_SEQUENCIA_DO_LABORATORIO = 8
+MAIOR_NUMERO_DO_LABORATORIO = 9999
+ENERGIAS_DA_COMPARACAO = (4, 6, 8)      # cenários da tabela BFS x DFS do relatório
 
 
 class RequisicaoInvalida(Exception):
@@ -40,7 +57,8 @@ def estado_do_jogo(sessao: Sessao) -> dict:
         "seed": sessao.seed,
         "selos": _selos(sessao),
         "fases": {"1": estado_da_fase1(sessao), "2": estado_da_fase2(sessao),
-                  "3": estado_da_fase3(sessao)},
+                  "3": estado_da_fase3(sessao), "4": estado_da_fase4(sessao),
+                  "5": estado_da_fase5(sessao)},
         "intros": resumos.introducoes(),
     }
 
@@ -102,6 +120,16 @@ def executar_acao(sessao: Sessao, corpo: object) -> dict:
             return _resolver_mapa(sessao, params)
         if fase == 3 and tipo == "reiniciar":
             return _reiniciar_fase3(sessao)
+        if fase == 4 and tipo == "responder":
+            return _responder_par(sessao, params)
+        if fase == 4 and tipo == "reiniciar":
+            return _reiniciar_fase4(sessao)
+        if fase == 4 and tipo == "avl_inserir":
+            return _inserir_no_laboratorio(sessao, params)
+        if fase == 4 and tipo == "avl_esvaziar":
+            return _esvaziar_laboratorio(sessao)
+        if fase == 5 and tipo == "relatorio":
+            return _emitir_relatorio(sessao)
     raise RequisicaoInvalida(f"ação desconhecida: fase {fase!r}, tipo {tipo!r}")
 
 
@@ -361,7 +389,7 @@ def _mover(sessao: Sessao, params: dict) -> dict:
         return _resposta(sessao, False, "Você já chegou ao destino. Reinicie a fase para andar de novo.",
                          estado_da_fase3(sessao), [], resumo, tecnico, [])
     antes = exploracao.estado
-    gravacao = gravar(exploracao.mover, destino)
+    gravacao = gravar(exploracao.mover, destino, so_funcoes=FUNCOES_NARRADAS_NO_MOVIMENTO)
     moveu, mensagem = gravacao.retorno
     mensagem = _frase(mensagem)
     if moveu:
@@ -429,6 +457,205 @@ def _reiniciar_fase3(sessao: Sessao) -> dict:
     sessao.reiniciar_fase3()
     return _resposta_de_reinicio(sessao, "fase-3", estado_da_fase3(sessao),
                                  "Fase reiniciada: você voltou ao início com a energia cheia.")
+
+
+# ---------- Fase 4 ----------
+
+def estado_da_fase4(sessao: Sessao) -> dict:
+    """Estado da Fase 4: o par da vez, o último veredito e a árvore do laboratório."""
+    cofre = sessao.cofre
+    laboratorio = sessao.laboratorio
+    return {
+        "indice": cofre.indice,
+        "total": len(cofre.pares),
+        "acertos": cofre.acertos,
+        "terminou": cofre.terminou(),
+        "venceu": cofre.venceu(),
+        "par": None if cofre.terminou() else _par(sessao, cofre.par_atual()),
+        "ultimo": sessao.ultimo_par,
+        "arvore": narracao.serializar_avl(laboratorio),
+        "log": sessao.log_do_laboratorio[:6],
+        "nos": len(laboratorio),
+        "altura": laboratorio.altura(),
+        "rotacoes": dict(laboratorio.rotacoes),
+    }
+
+
+def _par(sessao: Sessao, par) -> dict:
+    """Um par de situações no formato que a página desenha."""
+    grafo = sessao.mapa.grafo
+
+    def situacao(configuracao) -> dict:
+        estado = configuracao.estado
+        return {"rot": configuracao.descricao, "pos": estado.posicao, "nome": grafo.nome(estado.posicao),
+                "pistas": list(estado.chave()[1]), "energia": estado.energia,
+                "chave": str(estado.chave())}
+
+    return {"a": situacao(par.primeira), "b": situacao(par.segunda)}
+
+
+def _responder_par(sessao: Sessao, params: dict) -> dict:
+    """Fase 4: confere a resposta do jogador para o par da vez."""
+    resposta = params.get("resposta")
+    if resposta not in ("iguais", "diferentes"):
+        raise RequisicaoInvalida("resposta desconhecida: use 'iguais' ou 'diferentes'")
+    cofre = sessao.cofre
+    if cofre.terminou():
+        resumo, tecnico = resumos.do_par(None, None, cofre.acertos, len(cofre.pares))
+        return _resposta(sessao, False, "Os pares já foram respondidos. Reinicie a fase para jogar de novo.",
+                         estado_da_fase4(sessao), [], resumo, tecnico, [])
+    par = _par(sessao, cofre.par_atual())
+    numero = cofre.indice + 1
+    gravacao = gravar(cofre.responder, resposta == "iguais", so_funcoes=("CofreDosEstados.responder",))
+    veredito = gravacao.retorno
+    sessao.ultimo_par = {"certo": veredito.acertou, "par": par, "numero": numero,
+                         "porque": _frase(veredito.explicacao)}
+    sessao.progresso.registrar(4, f"par {numero}: resposta {'certa' if veredito.acertou else 'errada'}")
+    mensagem = ("Certo. " if veredito.acertou else "Errado. ") + _frase(veredito.explicacao)
+    if cofre.venceu():
+        mensagem += " Os três pares foram reconhecidos."
+        if sessao.progresso.conceder_selo(4):
+            mensagem += " Cofre aberto: selo 4 conquistado."
+    elif cofre.terminou():
+        mensagem += (f" Você acertou {cofre.acertos} de {len(cofre.pares)} pares. "
+                     "Reinicie a fase para tentar de novo.")
+    resumo, tecnico = resumos.do_par(veredito, par, cofre.acertos, len(cofre.pares))
+    tecnico["valores"].append(["Estados no cofre", len(cofre.arvore)])
+    return _resposta(sessao, veredito.acertou, mensagem, estado_da_fase4(sessao), gravacao.passos,
+                     resumo, tecnico, gravacao.chamadas)
+
+
+def _reiniciar_fase4(sessao: Sessao) -> dict:
+    sessao.reiniciar_fase4()
+    return _resposta_de_reinicio(sessao, "fase-4", estado_da_fase4(sessao),
+                                 "Fase reiniciada: os três pares voltam do começo.")
+
+
+def _inserir_no_laboratorio(sessao: Sessao, params: dict) -> dict:
+    """Laboratório da AVL: insere um ou mais números na árvore, gravando descidas e rotações."""
+    valores = params.get("valores")
+    valido = (isinstance(valores, list) and 1 <= len(valores) <= MAIOR_SEQUENCIA_DO_LABORATORIO
+              and all(isinstance(v, int) and not isinstance(v, bool) and abs(v) <= MAIOR_NUMERO_DO_LABORATORIO
+                      for v in valores))
+    if not valido:
+        raise RequisicaoInvalida(f"'valores' deve ser uma lista de 1 a {MAIOR_SEQUENCIA_DO_LABORATORIO} "
+                                 f"inteiros entre -{MAIOR_NUMERO_DO_LABORATORIO} e {MAIOR_NUMERO_DO_LABORATORIO}")
+    arvore = sessao.laboratorio
+    passos: list[dict] = []
+    chamadas: list[dict] = []
+    ultima_rotacao = None
+    todas_novas = True
+    for valor in valores:
+        antes = dict(arvore.rotacoes)
+        gravacao = gravar(arvore.inserir, valor, so_funcoes=FUNCOES_NARRADAS_NA_AVL)
+        passos += gravacao.passos
+        chamadas = _somar_chamadas(chamadas, gravacao.chamadas)
+        rotacao = None
+        for caso in arvore.rotacoes:
+            if arvore.rotacoes[caso] > antes[caso]:
+                rotacao = caso
+        if not gravacao.retorno:
+            todas_novas = False
+            sessao.log_do_laboratorio.insert(0, f"{valor}: já existia, recusada")
+        elif rotacao is None:
+            sessao.log_do_laboratorio.insert(0, f"{valor}: inserida sem rotação")
+        else:
+            ultima_rotacao = rotacao
+            sessao.log_do_laboratorio.insert(0, f"{valor}: inserida, com {resumos.NOME_DA_ROTACAO[rotacao]}")
+    mensagem = sessao.log_do_laboratorio[0] if len(valores) == 1 else f"{len(valores)} números inseridos"
+    resumo, tecnico = resumos.do_laboratorio(ultima_rotacao, arvore)
+    return _resposta(sessao, todas_novas, _frase(mensagem), estado_da_fase4(sessao), passos,
+                     resumo, tecnico, chamadas)
+
+
+def _esvaziar_laboratorio(sessao: Sessao) -> dict:
+    sessao.esvaziar_laboratorio()
+    return _resposta_de_reinicio(sessao, "fase-4", estado_da_fase4(sessao), "Árvore do laboratório esvaziada.")
+
+
+def _somar_chamadas(acumuladas: list[dict], novas: list[dict]) -> list[dict]:
+    """Junta as listas de funções chamadas de várias gravações, somando as contagens."""
+    resultado = [dict(chamada) for chamada in acumuladas]
+    for nova in novas:
+        for existente in resultado:
+            if existente["arquivo"] == nova["arquivo"] and existente["funcao"] == nova["funcao"]:
+                existente["n"] += nova["n"]
+                break
+        else:
+            resultado.append(dict(nova))
+    return resultado
+
+
+# ---------- Fase 5 ----------
+
+def estado_da_fase5(sessao: Sessao) -> dict:
+    """Estado da Fase 5: o último relatório emitido, se houver."""
+    return {"relatorio": sessao.relatorio}
+
+
+def _emitir_relatorio(sessao: Sessao) -> dict:
+    """Fase 5: aplica as verificações do jogo ao que foi feito nas Fases 1 a 3 e compara as buscas.
+
+    Roda sem gravação linha a linha: são nove buscas de uma vez.
+    """
+    mapa = sessao.mapa
+    ordenado = sessao.resultado.ordenado if sessao.resultado is not None else None
+    caminho = sessao.exploracao.caminho() if sessao.exploracao.chegou() else None
+    relatorio = RelatorioDeEncerramento(
+        verificacoes=[
+            verificar_lote_ordenado(ordenado),
+            verificar_lote_integro(sessao.lote, ordenado),
+            verificar_custodia(sessao.triagem),
+            verificar_caminho(mapa, caminho),
+            verificar_pistas(mapa, caminho),
+        ],
+        caminho=caminho,
+        origem_do_caminho="manual",
+        custo=sessao.exploracao.custo() if caminho is not None else 0,
+        estados_expandidos=0,
+        tempo_ms=0.0,
+    )
+    cenarios = [(f"energia {energia}", dataclasses.replace(mapa, energia_inicial=energia))
+                for energia in ENERGIAS_DA_COMPARACAO]
+    linhas = comparar_buscas(cenarios)
+    sessao.relatorio = {
+        "verificacoes": [{"descricao": v.descricao, "passou": v.passou, "detalhe": v.detalhe}
+                         for v in relatorio.verificacoes],
+        "consistente": relatorio.consistente,
+        "caminho": relatorio.caminho,
+        "custo": relatorio.custo,
+        "linhas": [{"cenario": linha.cenario, "algoritmo": linha.algoritmo, "caminho": linha.caminho,
+                    "custo": linha.custo, "expandidos": linha.estados_expandidos,
+                    "repetidos": linha.estados_repetidos} for linha in linhas],
+    }
+    sessao.progresso.registrar(5, "relatório emitido: trilha "
+                               + ("consistente" if relatorio.consistente else "inconsistente"))
+    if relatorio.consistente:
+        mensagem = "Trilha CONSISTENTE segundo as regras de Verídia."
+        if sessao.progresso.conceder_selo(5):
+            mensagem += " Selo 5 conquistado."
+        if sessao.progresso.cofre_aberto():
+            mensagem += " Os cinco selos estão reunidos: o Cofre de Verificação está aberto."
+        else:
+            faltam = TOTAL_DE_FASES - sessao.progresso.total_de_selos()
+            mensagem += f" Faltam {faltam} selo(s) para abrir o Cofre de Verificação."
+    else:
+        mensagem = "Trilha INCOMPLETA: há etapas ainda não cumpridas."
+    resumo, tecnico = resumos.do_relatorio(sessao.relatorio, limite_de_estados(mapa))
+    chamadas = [
+        {"arquivo": "jogo/fase5.py", "funcao": "verificar_lote_ordenado", "n": 1, "nota": "regra R1.1"},
+        {"arquivo": "jogo/fase5.py", "funcao": "verificar_lote_integro", "n": 1, "nota": "regra R1.2"},
+        {"arquivo": "jogo/fase5.py", "funcao": "verificar_custodia", "n": 1,
+         "nota": "custódia completa e em ordem de lacre"},
+        {"arquivo": "jogo/fase5.py", "funcao": "verificar_caminho", "n": 1,
+         "nota": "refaz o caminho passo a passo com as regras"},
+        {"arquivo": "jogo/fase5.py", "funcao": "verificar_pistas", "n": 1,
+         "nota": "pistas das portas atravessadas"},
+        {"arquivo": "jogo/fase5.py", "funcao": "comparar_buscas", "n": 1,
+         "nota": "roda as buscas e ordena a tabela com Merge Sort"},
+    ]
+    return _resposta(sessao, relatorio.consistente, mensagem, estado_da_fase5(sessao), [],
+                     resumo, tecnico, chamadas)
 
 
 # ---------- apoio comum ----------

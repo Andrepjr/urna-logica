@@ -77,6 +77,7 @@ def introducoes() -> dict:
         },
     }
     intros.update(_introducoes_das_fases_2_e_3())
+    intros.update(_introducoes_das_fases_4_e_5())
     return intros
 
 
@@ -369,5 +370,160 @@ def do_solver(algoritmo: str, solver: dict) -> tuple[list[dict], dict]:
             ["Rotações", f"LL {rotacoes['LL']} · RR {rotacoes['RR']} · LR {rotacoes['LR']} · RL {rotacoes['RL']}"],
         ],
         "foco": FOCO_BFS if largura else FOCO_DFS,
+    }
+    return resumo, tecnico
+
+
+# ---------- Fases 4 e 5 ----------
+
+FOCO_CHAVE = {"arquivo": "modelo/estado.py", "funcao": "Estado.chave"}
+FOCO_AVL = {"arquivo": "estruturas/avl.py", "funcao": "ArvoreAVL._rebalancear"}
+FOCO_RELATORIO = {"arquivo": "jogo/fase5.py", "funcao": "comparar_buscas"}
+
+NOME_DA_ROTACAO = {
+    "LL": "rotação simples à direita (caso LL)",
+    "RR": "rotação simples à esquerda (caso RR)",
+    "LR": "rotação dupla (caso LR)",
+    "RL": "rotação dupla (caso RL)",
+}
+
+
+def _introducoes_das_fases_4_e_5() -> dict:
+    return {
+        "fase-4": {
+            "resumo": [
+                _bloco("O que esta fase pede", "Dizer se duas situações do mapa são o mesmo estado ou não."),
+                _bloco("O que é um estado",
+                       "É a foto completa da situação: onde você está, quais pistas tem, quais portas abriu "
+                       "e quanta energia sobra. O caminho que você fez para chegar ali não entra na foto."),
+                _bloco("Para que serve a AVL",
+                       "O solver anota cada foto que já viu para não investigar a mesma duas vezes. A AVL é "
+                       "o caderno onde ele anota: uma árvore que se mantém equilibrada, então achar uma "
+                       "anotação é sempre rápido."),
+            ],
+            "tecnico": {"conceito": "Árvore AVL e chave de estado", "chips": ["busca", "inserção", "rotações"],
+                        "custo": "Buscar e inserir custam O(log n)", "valores": [],
+                        "foco": {"arquivo": "estruturas/avl.py", "funcao": "ArvoreAVL.inserir"}},
+        },
+        "fase-5": {
+            "resumo": [
+                _bloco("O que esta fase pede",
+                       "Juntar tudo: conferir se cada etapa foi cumprida pelas regras e comparar as duas "
+                       "estratégias de busca."),
+                _bloco("BFS e DFS em uma frase",
+                       "BFS explora em ondas: primeiro tudo a 1 passo, depois tudo a 2 passos. Por isso acha "
+                       "o caminho com menos movimentos. DFS vai fundo por um caminho até não dar mais, e só "
+                       "então volta."),
+                _bloco("O que olhar na tabela",
+                       "Compare o custo do caminho e quantos estados cada busca precisou explorar."),
+            ],
+            "tecnico": {"conceito": "Integração e comparação de buscas",
+                        "chips": ["BFS", "DFS", "Merge Sort no relatório"],
+                        "custo": "O espaço de busca cresce com vértices × 2^pistas × energia",
+                        "valores": [], "foco": FOCO_RELATORIO},
+        },
+    }
+
+
+def do_par(veredito, par: dict | None, acertos: int, total: int) -> tuple[list[dict], dict]:
+    """Resumo e painel técnico da resposta a um par da Fase 4 (veredito None = não havia par)."""
+    if veredito is None:
+        resumo = [_bloco("Fase encerrada", f"Você acertou {acertos} de {total} pares. Use Reiniciar fase.")]
+        return resumo, {"conceito": "Chave canônica de estado", "chips": ["AVL"], "custo": None,
+                        "valores": [], "foco": FOCO_CHAVE}
+    resumo = [
+        _bloco("Resposta certa" if veredito.acertou else "Resposta errada",
+               "Comparando as duas situações: " + veredito.explicacao + "."),
+        _bloco("O que a AVL fez",
+               "O jogo inseriu as duas chaves no cofre. A primeira "
+               + ("entrou" if veredito.primeira_inserida else "já estava lá") + ". A segunda "
+               + ("entrou como chave nova." if veredito.segunda_inserida
+                  else "foi recusada: a chave é idêntica à da primeira, então é o mesmo estado.")),
+        _bloco("Para o solver",
+               "É assim que ele evita trabalho repetido: antes de explorar um estado, tenta inseri-lo na "
+               "AVL. Se a inserção é recusada, ele pula."),
+    ]
+    tecnico = {
+        "conceito": "Chave canônica de estado",
+        "chips": ["AVL", "inserção", "duplicata"],
+        "custo": "O(log n) por inserção",
+        "valores": [
+            ["Chave da primeira", par["a"]["chave"]],
+            ["Chave da segunda", par["b"]["chave"]],
+            ["inserir() devolveu", f"{veredito.primeira_inserida} e {veredito.segunda_inserida}"],
+        ],
+        "foco": FOCO_CHAVE,
+    }
+    return resumo, tecnico
+
+
+def do_laboratorio(ultima_rotacao: str | None, arvore) -> tuple[list[dict], dict]:
+    """Resumo e painel técnico de uma inserção no laboratório da AVL."""
+    if ultima_rotacao is not None:
+        resumo = [_bloco("Houve rotação",
+                         "Depois de inserir, um nó ficou com um lado dois níveis mais alto que o outro. "
+                         f"A árvore fez uma {NOME_DA_ROTACAO[ultima_rotacao]} para voltar ao equilíbrio.")]
+    else:
+        resumo = [_bloco("Resumo da jogada",
+                         "A árvore desceu comparando: menor vai para a esquerda, maior para a direita. "
+                         "Nenhum nó ficou desequilibrado, então não houve rotação.")]
+    resumo.append(_bloco("Como ler o desenho",
+                         "Em cada nó, h é a altura e FB é o fator de balanceamento (altura da esquerda "
+                         "menos a da direita). A AVL só aceita FB igual a -1, 0 ou 1."))
+    resumo.append(_bloco("Experimente",
+                         "Esvazie e insira 10, 20, 30 nessa ordem. Sem rotação, a árvore viraria uma fila "
+                         "torta. Com rotação, o 20 sobe para a raiz."))
+    rotacoes = arvore.rotacoes
+    tecnico = {
+        "conceito": "Inserção na AVL com rebalanceamento",
+        "chips": ["altura", "fator de balanceamento", "rotações"],
+        "custo": ("O(log n): desce um caminho da raiz até uma folha e faz no máximo uma rotação "
+                  "(simples ou dupla)."),
+        "valores": [
+            ["Altura da árvore", arvore.altura()],
+            ["Nós", len(arvore)],
+            ["Rotações", f"LL {rotacoes['LL']} · RR {rotacoes['RR']} · LR {rotacoes['LR']} · RL {rotacoes['RL']}"],
+        ],
+        "foco": FOCO_AVL,
+    }
+    return resumo, tecnico
+
+
+def do_relatorio(relatorio: dict, limite: int) -> tuple[list[dict], dict]:
+    """Resumo e painel técnico do relatório de encerramento da Fase 5."""
+    pendentes = [v["descricao"] for v in relatorio["verificacoes"] if not v["passou"]]
+    if relatorio["consistente"]:
+        resumo = [_bloco("Trilha consistente",
+                         "As cinco verificações passaram. Cada uma foi conferida por uma função de regra, "
+                         "não por um texto fixo.")]
+    else:
+        resumo = [_bloco("Trilha incompleta",
+                         "Falta cumprir: " + "; ".join(pendentes) + ". Volte às fases 1 a 3 e emita o "
+                         "relatório de novo.")]
+
+    def linha(algoritmo: str, cenario: str) -> dict | None:
+        for item in relatorio["linhas"]:
+            if item["algoritmo"] == algoritmo and item["cenario"] == cenario:
+                return item
+        return None
+
+    largura, profundidade = linha("BFS", "energia 6"), linha("DFS recursiva", "energia 6")
+    if largura is not None and profundidade is not None and largura["caminho"] and profundidade["caminho"]:
+        resumo.append(_bloco(
+            "BFS contra DFS",
+            f"Com 6 de energia, a BFS achou um caminho de custo {largura['custo']} explorando "
+            f"{largura['expandidos']} estados. A DFS achou um de custo {profundidade['custo']} explorando "
+            f"{profundidade['expandidos']}. A DFS trabalhou menos, mas entregou um caminho pior."))
+    resumo.append(_bloco(
+        "Por que a energia importa",
+        "Mais energia significa mais estados possíveis: o mesmo local com 8, 7, 6... de energia conta como "
+        "situações diferentes. O espaço de busca cresce, e a DFS tem mais por onde se perder."))
+    tecnico = {
+        "conceito": "Relatório de consistência e comparação",
+        "chips": ["BFS", "DFS", "Merge Sort ordena a tabela"],
+        "custo": f"Limite do espaço de busca neste mapa: {limite} estados (vértices × 2^pistas × (energia + 1)).",
+        "valores": [["Tabela ordenada por", "estados expandidos (Merge Sort)"],
+                    ["Verificações que passaram", f"{5 - len(pendentes)} de 5"]],
+        "foco": FOCO_RELATORIO,
     }
     return resumo, tecnico

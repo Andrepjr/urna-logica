@@ -79,3 +79,32 @@ Para mostrar o solver: no menu inicial, 2 (Resolver) e depois 1 (BFS) ou 2 (DFS 
 | `pendencias.md` | observações, o que depende de você ou da professora e limitações conhecidas |
 | `dados-para-relatorio.md` | tabelas de métricas, evidências da AVL, árvores de busca e contagens |
 | `RESUMO.md` | este arquivo |
+
+## Incremento 8 — interface web (28/11/2026)
+
+Feito em três partes, cada uma com seu commit local:
+
+| Parte | Conteúdo | Testes ao fim |
+| --- | --- | --- |
+| 8a | servidor local, gravação dos passos com `sys.settrace`, Fase 1 no navegador | 422 |
+| 8b | Fases 2 e 3, desfazer, reinício e solver BFS/DFS animado no mapa | 457 |
+| 8c | Fases 4 e 5, laboratório da AVL, tela inicial, correção dos pares da Fase 4 | 478 |
+
+Como abrir: `python main.py --web` (detalhes no `README.md`).
+
+O que foi respeitado:
+
+- nada alterado em `estruturas/`, `algoritmos/` e `modelo/`; em `jogo/`, só a correção dos pares da Fase 4;
+- só biblioteca padrão, sem endereço externo na página;
+- nenhuma regra de jogo, ordenação ou busca em JavaScript.
+
+Nenhuma condição de parada foi acionada. Um teste falhou uma vez durante o 8b por erro no roteiro do próprio teste e foi corrigido na primeira tentativa.
+
+Pendente para você:
+
+- conferir a web lado a lado com o protótipo (P6 em `pendencias.md`);
+- revisar as decisões D41 a D46, em especial D41 (a web segue o motor onde ele difere do protótipo);
+- preencher as duas últimas colunas das linhas 8a, 8b e 8c em `docs/log_iag.md`;
+- estudar o capítulo 12 do guia (`docs/estudo/guia-de-estudo.md`) e as perguntas de `incremento-8b.md` e `incremento-8c.md`.
+
+O roteiro de teclas da seção anterior vale para o terminal. Na web, as respostas são as mesmas, com cliques.

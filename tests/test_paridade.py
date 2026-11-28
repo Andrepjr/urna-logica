@@ -9,6 +9,8 @@ from interface_web.sessao import Sessao
 from jogo.fase1 import ALGORITMOS, CRITERIOS, ordenar_lote, preparar_lote
 from jogo.fase2 import ACEITAR, DESCARTAR, RECUPERAR, RETER, Triagem
 from jogo.fase3 import ExploracaoDoMapa, resolver
+from jogo.fase4 import CofreDosEstados
+from jogo.fase5 import AuditoriaFinal
 from jogo.progresso import Progresso
 
 
@@ -144,6 +146,61 @@ class TestParidadeDaFase3(unittest.TestCase):
                 self.assertEqual(solver["max_fronteira"], direto.max_fronteira)
                 self.assertEqual(solver["altura_avl"], visitados.altura())
                 self.assertEqual(solver["rotacoes"], visitados.rotacoes)
+
+
+class TestParidadeDaFase4(unittest.TestCase):
+
+    def test_mesmas_respostas_dao_os_mesmos_vereditos(self):
+        for respostas in (["diferentes", "diferentes", "iguais"], ["iguais", "diferentes", "diferentes"]):
+            with self.subTest(respostas=respostas):
+                cofre = CofreDosEstados(carregar_mapa())
+                sessao = Sessao(2042)
+                for resposta in respostas:
+                    veredito = cofre.responder(resposta == "iguais")
+                    pela_web = pela_api(sessao, 4, "responder", resposta=resposta)
+                    self.assertEqual(pela_web["ok"], veredito.acertou)
+                    self.assertEqual(pela_web["estado"]["acertos"], cofre.acertos)
+                self.assertEqual(pela_web["estado"]["venceu"], cofre.venceu())
+                self.assertEqual(pela_web["selos"][3], cofre.venceu())
+
+    def test_laboratorio_usa_a_mesma_avl_do_projeto(self):
+        chaves = [50, 30, 70, 20, 40, 60, 80, 10]
+        arvore = ArvoreAVL()
+        for chave in chaves:
+            arvore.inserir(chave)
+        estado = pela_api(Sessao(2042), 4, "avl_inserir", valores=chaves)["estado"]
+        self.assertEqual((estado["nos"], estado["altura"], estado["rotacoes"]),
+                         (len(arvore), arvore.altura(), arvore.rotacoes))
+
+
+class TestParidadeDaFase5(unittest.TestCase):
+
+    def test_relatorio_da_web_tem_as_mesmas_verificacoes_da_auditoria_do_terminal(self):
+        """Mesmas etapas feitas pela API e pela AuditoriaFinal: as cinco linhas do relatório batem."""
+        evidencias, capacidade = carregar_triagem()
+        auditoria = AuditoriaFinal(2042, carregar_mapa(), evidencias, capacidade)
+        sessao = Sessao(2042)
+        etapas = [
+            lambda: (auditoria.ordenar(3, 1), pela_api(sessao, 1, "ordenar", criterio="completo", algoritmo="merge")),
+            lambda: [(auditoria.triagem.executar(tipo), pela_api(sessao, 2, nome)) for nome, tipo in
+                     (("reter", RETER), ("aceitar", ACEITAR), ("descartar", DESCARTAR), ("aceitar", ACEITAR),
+                      ("descartar", DESCARTAR), ("recuperar", RECUPERAR), ("aceitar", ACEITAR))],
+            lambda: [(auditoria.exploracao.mover(destino), pela_api(sessao, 3, "mover", destino=destino))
+                     for destino in "BDEF"] + [auditoria.registrar_caminho_manual()],
+        ]
+        for etapa in [None] + etapas:
+            if etapa is not None:
+                etapa()
+            do_terminal = auditoria.relatorio()
+            da_web = pela_api(sessao, 5, "relatorio")["estado"]["relatorio"]
+            self.assertEqual([v["passou"] for v in da_web["verificacoes"]],
+                             [v.passou for v in do_terminal.verificacoes])
+            self.assertEqual([v["descricao"] for v in da_web["verificacoes"]],
+                             [v.descricao for v in do_terminal.verificacoes])
+            self.assertEqual(da_web["consistente"], do_terminal.consistente)
+        self.assertTrue(da_web["consistente"])
+        self.assertEqual(da_web["caminho"], do_terminal.caminho)
+        self.assertEqual(da_web["custo"], do_terminal.custo)
 
 
 if __name__ == "__main__":

@@ -47,19 +47,12 @@ def endereco_de(servidor: ThreadingHTTPServer) -> str:
     return f"http://{ENDERECO}:{servidor.server_address[1]}/"
 
 
-def iniciar(seed: int, porta: int = 0, abrir_navegador: bool = True) -> None:
-    """Sobe o servidor, mostra o endereço, abre o navegador e atende até Ctrl+C."""
-    servidor = criar_servidor(seed, porta)
-    endereco = endereco_de(servidor)
-    print(f"Urna Lógica na web, seed {seed}.")
-    print(f"Abra no navegador: {endereco}")
-    print("Para encerrar, aperte Ctrl+C nesta janela.")
+def atender(servidor: ThreadingHTTPServer, abrir_navegador: bool = True) -> None:
+    """Abre o navegador no endereço do servidor e atende até a execução ser interrompida (Ctrl+C)."""
     if abrir_navegador:
-        webbrowser.open(endereco)
+        webbrowser.open(endereco_de(servidor))
     try:
         servidor.serve_forever()
-    except KeyboardInterrupt:
-        print("\nServidor encerrado.")
     finally:
         servidor.server_close()
 

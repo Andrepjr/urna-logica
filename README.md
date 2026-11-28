@@ -16,6 +16,18 @@ python main.py
 
 O jogo pede a seed da partida (Enter usa 2042) e abre o menu: Jogar, Resolver, Instruções, Resultados e Sair. A mesma seed repete os mesmos dados.
 
+## Versão web
+
+```powershell
+python main.py --web
+```
+
+Sobe um servidor local e abre o navegador com o mesmo jogo em três colunas: o jogo, a explicação em linguagem simples de cada passo e o código real do projeto com a linha em execução destacada. Uma barra embaixo controla a reprodução dos passos. Não precisa de internet nem de instalação.
+
+- `python main.py --web --seed 7` escolhe a seed.
+- `python main.py --web --porta 8000` fixa a porta (o padrão é uma porta livre qualquer).
+- `Ctrl+C` na janela do terminal encerra o servidor.
+
 ## Como testar
 
 ```powershell
@@ -34,6 +46,7 @@ Grava em `metricas/resultados/` os arquivos `ordenacao.csv`, `busca.csv`, `avl.c
 
 - `docs/enunciado.pdf`: enunciado original do EP.
 - `docs/arquitetura.md`: arquitetura, assinaturas, regras de cada fase e plano de testes.
+- `docs/interface-web.md`: especificação da interface web; `docs/prototipo/` é a referência visual.
 - `docs/log_iag.md`: registro do uso de IA generativa.
 - `docs/estudo/guia-de-estudo.md`: guia de estudo do código, em linguagem simples, com exemplos passo a passo e perguntas com resposta.
 - `docs/prompts/`: prompts usados em cada incremento.
@@ -48,3 +61,4 @@ Grava em `metricas/resultados/` os arquivos `ordenacao.csv`, `busca.csv`, `avl.c
 - [x] 5. Estado e regras do mapa
 - [x] 6. AVL e solver
 - [x] 7. Integração e medição
+- [x] 8. Interface web com execução passo a passo (8a, 8b e 8c)

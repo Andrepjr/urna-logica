@@ -293,5 +293,73 @@ class TestPassoManual(unittest.TestCase):
             passo_manual("estruturas/pilha.py", "Pilha.pop", "linha que nao existe", "texto", {})
 
 
+FUNCOES_DA_AVL = ("ArvoreAVL.inserir", "ArvoreAVL._inserir", "ArvoreAVL._rebalancear")
+
+
+class TestPassosDaAvl(unittest.TestCase):
+
+    def inserir(self, arvore: ArvoreAVL, chave: int):
+        return gravar(arvore.inserir, chave, so_funcoes=FUNCOES_DA_AVL)
+
+    def test_insercao_sem_rotacao_mostra_a_descida(self):
+        arvore = ArvoreAVL()
+        for chave in (20, 10, 30):
+            arvore.inserir(chave)
+        gravacao = self.inserir(arvore, 25)
+        self.assertTrue(gravacao.retorno)
+        textos = [p["texto"] for p in gravacao.passos]
+        self.assertIn("Compara 25 com 20: é maior, desce para a direita.", textos)
+        self.assertIn("Compara 25 com 30: é menor, desce para a esquerda.", textos)
+        self.assertIn("Achou um lugar vazio: 25 entra aqui como folha.", textos)
+        self.assertFalse(any("Rotação" in texto for texto in textos))
+
+    def test_rotacao_mostra_a_arvore_desequilibrada_e_depois_equilibrada(self):
+        arvore = ArvoreAVL()
+        arvore.inserir(10)
+        arvore.inserir(20)
+        gravacao = self.inserir(arvore, 30)
+        rotacoes = [p for p in gravacao.passos if "Rotação simples à esquerda" in p["texto"]]
+        self.assertEqual(len(rotacoes), 1)
+        antes = rotacoes[0]["vis"]["snap"]
+        self.assertEqual((antes["k"], antes["fb"], rotacoes[0]["vis"]["no"]), (10, -2, 10))
+        depois = gravacao.passos[-1]["vis"]["snap"]
+        self.assertEqual((depois["k"], depois["fb"], depois["e"]["k"], depois["d"]["k"]), (20, 0, 10, 30))
+        self.assertEqual(arvore.rotacoes["RR"], 1)
+
+    def test_os_quatro_casos_de_rotacao_sao_narrados(self):
+        casos = {"LL": [30, 20, 10], "RR": [10, 20, 30], "LR": [30, 10, 20], "RL": [10, 30, 20]}
+        for caso, chaves in casos.items():
+            with self.subTest(caso=caso):
+                arvore = ArvoreAVL()
+                arvore.inserir(chaves[0])
+                arvore.inserir(chaves[1])
+                gravacao = self.inserir(arvore, chaves[2])
+                linhas = [linecache.getline(os.path.join(RAIZ_DO_PROJETO, p["arquivo"]), p["linha"])
+                          for p in gravacao.passos]
+                self.assertTrue(any(f'self.rotacoes["{caso}"] += 1' in linha for linha in linhas))
+                self.assertEqual(gravacao.passos[-1]["vis"]["snap"]["k"], 20)
+
+    def test_chave_repetida_e_recusada_com_passo(self):
+        arvore = ArvoreAVL()
+        arvore.inserir(7)
+        gravacao = self.inserir(arvore, 7)
+        self.assertFalse(gravacao.retorno)
+        self.assertEqual(gravacao.passos[-1]["texto"], "7 já está na árvore: a inserção é recusada.")
+        self.assertEqual(len(arvore), 1)
+
+    def test_retrato_da_arvore_bate_com_o_percurso_em_ordem(self):
+        arvore = ArvoreAVL()
+        for chave in (50, 30, 70, 20, 40, 60, 80, 10):
+            arvore.inserir(chave)
+
+        def em_ordem(no):
+            return [] if no is None else em_ordem(no["e"]) + [no["k"]] + em_ordem(no["d"])
+
+        retrato = narracao.serializar_avl(arvore)
+        self.assertEqual(em_ordem(retrato), arvore.em_ordem())
+        self.assertEqual(retrato["h"], arvore.altura())
+        self.assertIsNone(narracao.serializar_avl(ArvoreAVL()))
+
+
 if __name__ == "__main__":
     unittest.main()

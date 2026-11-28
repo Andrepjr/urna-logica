@@ -3,9 +3,11 @@
 import threading
 
 from dados.carregador import carregar_mapa, carregar_triagem
+from estruturas.avl import ArvoreAVL
 from jogo.fase1 import ResultadoOrdenacao, preparar_lote
 from jogo.fase2 import Triagem
 from jogo.fase3 import ExploracaoDoMapa
+from jogo.fase4 import CofreDosEstados
 from jogo.progresso import Progresso
 from modelo.registro import Registro
 
@@ -37,6 +39,15 @@ class Sessao:
         self.exploracao = ExploracaoDoMapa(self.mapa)
         self.solver: dict | None = None      # resumo da última execução do solver
 
+        # Fase 4
+        self.cofre = CofreDosEstados(self.mapa)
+        self.ultimo_par: dict | None = None  # o par respondido por último e o veredito
+        self.laboratorio = ArvoreAVL()       # árvore de números do laboratório; não vale selo
+        self.log_do_laboratorio: list[str] = []
+
+        # Fase 5
+        self.relatorio: dict | None = None   # último relatório de encerramento emitido
+
     def reiniciar_fase1(self) -> None:
         """Volta o lote à ordem embaralhada da seed; as execuções já feitas continuam listadas."""
         self.lote = preparar_lote(self.seed)
@@ -53,3 +64,14 @@ class Sessao:
         self.exploracao.reiniciar()
         self.solver = None
         self.progresso.registrar_reinicio(3)
+
+    def reiniciar_fase4(self) -> None:
+        """Recomeça os pares com um cofre vazio. A árvore do laboratório é mantida."""
+        self.cofre = CofreDosEstados(self.mapa)
+        self.ultimo_par = None
+        self.progresso.registrar_reinicio(4)
+
+    def esvaziar_laboratorio(self) -> None:
+        """Troca a árvore do laboratório por uma vazia e limpa o registro de inserções."""
+        self.laboratorio = ArvoreAVL()
+        self.log_do_laboratorio = []

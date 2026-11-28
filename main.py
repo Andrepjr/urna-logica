@@ -69,7 +69,14 @@ def main() -> None:
         # Importado só aqui: quem joga no terminal não carrega o servidor.
         from interface_web import servidor
         seed = SEED_PADRAO if argumentos.seed is None else argumentos.seed
-        servidor.iniciar(seed, argumentos.porta)
+        servidor_web = servidor.criar_servidor(seed, argumentos.porta)
+        print(f"Urna Lógica na web, seed {seed}.")
+        print(f"Abra no navegador: {servidor.endereco_de(servidor_web)}")
+        print("Para encerrar, aperte Ctrl+C nesta janela.")
+        try:
+            servidor.atender(servidor_web)
+        except KeyboardInterrupt:
+            print("\nServidor encerrado.")
         return
     try:
         print(render.titulo("URNA LÓGICA - O Enigma da Eleição de Verídia"))
