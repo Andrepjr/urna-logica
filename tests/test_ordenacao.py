@@ -164,6 +164,36 @@ class TestMetricas(unittest.TestCase):
             self.assertLess(metricas.comparacoes, 20 * n)
 
 
+class TestChavesRepetidas(unittest.TestCase):
+
+    def test_quick_sort_nao_estoura_a_recursao_com_milhares_de_chaves_iguais(self):
+        # Com recursão nos dois lados, 2.500 itens iguais dariam 2.500 chamadas
+        # empilhadas, acima do limite do Python. A recursão só no lado menor resolve.
+        for vetor in ([7] * 2500, [n % 2 for n in range(2500)]):
+            copia = list(vetor)
+            quick_sort(copia, identidade)
+            self.assertEqual(copia, sorted(vetor))
+
+    def test_contadores_do_exemplo_do_guia_de_estudo(self):
+        """O vetor [5, 2, 4, 1, 3] do guia: os contadores não podem mudar sem o guia mudar."""
+        esperado = {"bubble_sort": (10, 14), "merge_sort": (8, 24), "quick_sort": (12, 14)}
+        for algoritmo in ALGORITMOS:
+            with self.subTest(algoritmo=algoritmo.__name__):
+                vetor = [5, 2, 4, 1, 3]
+                metricas = algoritmo(vetor, identidade)
+                self.assertEqual(vetor, [1, 2, 3, 4, 5])
+                self.assertEqual((metricas.comparacoes, metricas.movimentacoes), esperado[algoritmo.__name__])
+
+    def test_todos_os_algoritmos_com_poucas_chaves_distintas(self):
+        rng = random.Random(4)
+        for distintas in (1, 2, 3):
+            vetor = [rng.randint(1, distintas) for _ in range(400)]
+            for algoritmo in ALGORITMOS:
+                copia = list(vetor)
+                algoritmo(copia, identidade)
+                self.assertEqual(copia, sorted(vetor))
+
+
 class TestEstabilidade(unittest.TestCase):
 
     def test_bubble_e_merge_mantem_a_ordem_dos_empatados(self):

@@ -101,6 +101,9 @@ def executar_acao(sessao: Sessao, corpo: object) -> dict:
     params = corpo.get("params", {})
     if not isinstance(params, dict):
         raise RequisicaoInvalida("'params' precisa ser um objeto JSON")
+    # `True` vale 1 em Python; sem esta conferência, "fase": true passaria por fase 1.
+    if isinstance(fase, bool) or not isinstance(fase, int) or not isinstance(tipo, str):
+        raise RequisicaoInvalida("'fase' precisa ser um número inteiro e 'tipo' um texto")
     with sessao.trava:
         if fase == 1 and tipo == "ordenar":
             return _ordenar(sessao, params)
@@ -425,7 +428,7 @@ def _desfazer_movimento(sessao: Sessao) -> dict:
 def _resolver_mapa(sessao: Sessao, params: dict) -> dict:
     """Fase 3: roda o solver (BFS ou DFS recursiva) do início do mapa, narrando só a busca."""
     algoritmo = params.get("algoritmo")
-    if algoritmo not in INDICE_DA_BUSCA:
+    if not isinstance(algoritmo, str) or algoritmo not in INDICE_DA_BUSCA:
         raise RequisicaoInvalida("busca desconhecida: use 'bfs' ou 'dfs'")
     indice = INDICE_DA_BUSCA[algoritmo]
     nome = ALGORITMOS_DE_BUSCA[indice][0]

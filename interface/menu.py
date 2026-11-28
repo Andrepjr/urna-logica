@@ -156,8 +156,12 @@ def ler_inteiro(pergunta: str, minimo: int, maximo: int, padrao: int) -> int:
         resposta = input(pergunta).strip()
         if resposta == "":
             return padrao
-        if resposta.isdigit() and minimo <= int(resposta) <= maximo:
-            return int(resposta)
+        try:
+            valor = int(resposta)
+        except ValueError:
+            valor = None        # "abc", "1.5", "²": nada disso é um inteiro
+        if valor is not None and minimo <= valor <= maximo:
+            return valor
         print(f"Valor inválido. Digite um número inteiro de {minimo} a {maximo}.")
 
 

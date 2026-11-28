@@ -13,6 +13,7 @@ from interface import menu, render
 from jogo.progresso import Progresso
 
 SEED_PADRAO = 2042
+MAIOR_PORTA = 65535
 
 APRESENTACAO = """\
 Verídia, ano de 2042. Uma falha de sincronização atingiu o sistema de
@@ -56,6 +57,8 @@ def ler_argumentos() -> argparse.Namespace:
     argumentos = leitor.parse_args()
     if argumentos.seed is not None and not 0 <= argumentos.seed <= menu.MAIOR_SEED:
         leitor.error(f"--seed deve ficar entre 0 e {menu.MAIOR_SEED}")
+    if not 0 <= argumentos.porta <= MAIOR_PORTA:
+        leitor.error(f"--porta deve ficar entre 0 e {MAIOR_PORTA}")
     return argumentos
 
 
@@ -69,7 +72,12 @@ def main() -> None:
         # Importado só aqui: quem joga no terminal não carrega o servidor.
         from interface_web import servidor
         seed = SEED_PADRAO if argumentos.seed is None else argumentos.seed
-        servidor_web = servidor.criar_servidor(seed, argumentos.porta)
+        try:
+            servidor_web = servidor.criar_servidor(seed, argumentos.porta)
+        except OSError as erro:
+            # Acontece, por exemplo, quando a porta escolhida já está em uso.
+            print(f"Não foi possível abrir a porta {argumentos.porta}: {erro}")
+            sys.exit(1)
         print(f"Urna Lógica na web, seed {seed}.")
         print(f"Abra no navegador: {servidor.endereco_de(servidor_web)}")
         print("Para encerrar, aperte Ctrl+C nesta janela.")

@@ -385,6 +385,19 @@ class TestPedidosInvalidos(unittest.TestCase):
             {"fase": 1, "tipo": "ordenar", "params": {"criterio": "nenhum", "algoritmo": "bubble"}},
             {"fase": 1, "tipo": "ordenar", "params": {"criterio": "completo", "algoritmo": "bogo"}},
             {"fase": 1, "tipo": "ordenar", "params": "completo"},
+            # tipos errados: `True` vale 1 em Python e listas não podem ser procuradas em dicionário
+            {"fase": True, "tipo": "ordenar", "params": {"criterio": "completo", "algoritmo": "bubble"}},
+            {"fase": "1", "tipo": "ordenar", "params": {"criterio": "completo", "algoritmo": "bubble"}},
+            {"fase": 1.0, "tipo": "reiniciar"},
+            {"fase": [1], "tipo": "reiniciar"},
+            {"fase": 2, "tipo": ["aceitar"]},
+            {"fase": 2, "tipo": {}},
+            {"fase": 2, "tipo": None},
+            {"fase": 3, "tipo": "solver", "params": {"algoritmo": ["bfs"]}},
+            {"fase": 3, "tipo": "solver", "params": {"algoritmo": {}}},
+            {"fase": 3, "tipo": "mover", "params": {"destino": ["B"]}},
+            {"fase": 4, "tipo": "responder", "params": {"resposta": ["iguais"]}},
+            {"fase": 1, "tipo": "ordenar", "params": {"criterio": ["completo"], "algoritmo": "bubble"}},
         ]
         for pedido in pedidos:
             with self.subTest(pedido=pedido):
@@ -492,6 +505,23 @@ class TestServidorHttp(unittest.TestCase):
                 status, _, resposta = self.pedir("/api/acao", corpo)
                 self.assertEqual(status, 400)
                 self.assertIn("erro", json.loads(resposta))
+
+    def test_json_aninhado_demais_e_corpo_grande_demais_devolvem_400(self):
+        for corpo in (b"[" * 30000, b'{"a":' * 9000 + b"1" + b"}" * 9000, b"x" * 70000):
+            with self.subTest(tamanho=len(corpo), inicio=corpo[:5]):
+                status, _, resposta = self.pedir("/api/acao", corpo)
+                self.assertEqual(status, 400)
+                self.assertIn("erro", json.loads(resposta))
+        self.assertEqual(self.pedir("/api/jogo")[0], 200)
+
+    def test_metodos_que_a_api_nao_tem_devolvem_405(self):
+        for metodo in ("PUT", "DELETE", "PATCH"):
+            with self.subTest(metodo=metodo):
+                pedido = urllib.request.Request(self.base + "/api/acao", data=b"{}", method=metodo)
+                with self.assertRaises(urllib.error.HTTPError) as contexto:
+                    urllib.request.urlopen(pedido, timeout=10)
+                self.assertEqual(contexto.exception.code, 405)
+        self.assertEqual(self.pedir("/api/jogo")[0], 200)
 
     def test_fonte_pela_rede(self):
         status, _, corpo = self.pedir("/api/fonte?arquivo=algoritmos/ordenacao.py&funcao=quick_sort")

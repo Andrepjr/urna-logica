@@ -29,6 +29,7 @@ TIPOS = {
     ".woff2": "font/woff2",
 }
 MAIOR_CORPO = 64 * 1024     # uma ação é um JSON pequeno; mais que isso é recusado
+MAIOR_DESCARTE = 1024 * 1024   # até aqui o corpo recusado é lido e jogado fora, para a resposta chegar
 
 
 def criar_servidor(seed: int, porta: int = 0) -> ThreadingHTTPServer:
@@ -97,6 +98,20 @@ class _Atendente(BaseHTTPRequestHandler):
         except Exception as erro:
             self._json(500, {"erro": f"erro interno: {erro}"})
 
+    def _metodo_nao_permitido(self) -> None:
+        """PUT, DELETE e PATCH não existem nesta API: lê o corpo, se houver, e responde 405."""
+        try:
+            tamanho = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            tamanho = 0
+        if tamanho > 0:
+            self._descartar_corpo(tamanho)
+        self._json(405, {"erro": "método não permitido"})
+
+    do_PUT = _metodo_nao_permitido
+    do_DELETE = _metodo_nao_permitido
+    do_PATCH = _metodo_nao_permitido
+
     def log_message(self, formato: str, *argumentos) -> None:
         """Silencia o registro de cada requisição no terminal."""
 
@@ -106,12 +121,28 @@ class _Atendente(BaseHTTPRequestHandler):
             tamanho = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             raise api.RequisicaoInvalida("Content-Length inválido") from None
-        if tamanho <= 0 or tamanho > MAIOR_CORPO:
-            raise api.RequisicaoInvalida("corpo ausente ou grande demais")
+        if tamanho <= 0:
+            raise api.RequisicaoInvalida("corpo ausente")
+        if tamanho > MAIOR_CORPO:
+            self._descartar_corpo(tamanho)
+            raise api.RequisicaoInvalida("corpo grande demais")
         try:
             return json.loads(self.rfile.read(tamanho).decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+            # RecursionError: JSON com milhares de colchetes ou chaves aninhados.
             raise api.RequisicaoInvalida("o corpo não é um JSON válido") from None
+
+    def _descartar_corpo(self, tamanho: int) -> None:
+        """Lê e joga fora um corpo recusado; sem isso o sistema derruba a conexão antes da resposta."""
+        if tamanho > MAIOR_DESCARTE:
+            self.close_connection = True
+            return
+        restante = tamanho
+        while restante > 0:
+            lido = self.rfile.read(min(restante, 64 * 1024))
+            if not lido:
+                break
+            restante -= len(lido)
 
     def _arquivo(self, relativo: str) -> None:
         """Entrega um arquivo de static/. Recusa qualquer caminho que saia dessa pasta."""

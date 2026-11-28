@@ -71,7 +71,7 @@ São as perguntas que a própria arquitetura deixa em aberto na seção 11; o c�
 
 ## Limitações conhecidas do código
 
-- **Quick Sort com muitas chaves repetidas:** a partição de Lomuto degenera para O(n²) e a recursão pode passar do limite do Python em vetores grandes ordenados por uma chave com poucos valores distintos (ver D3). Não ocorre no jogo nem no benchmark.
+- **Quick Sort com muitas chaves repetidas:** a partição de Lomuto degenera para O(n²), ou seja, fica lento em vetores grandes ordenados por uma chave com poucos valores distintos. Não quebra mais: a recursão passou a descer só pelo lado menor (ver D47). Não ocorre no jogo nem no benchmark.
 - **Pares da Fase 4:** as trilhas valem para o mapa de `dados/mapa_veridia.json`; mudar o mapa pode invalidá-las (ver D32).
 - **Busca sem controle de visitados:** só termina porque a energia sempre diminui; em um grafo comum com ciclo, `SemControle` faria a busca rodar para sempre (ver D30).
 - **Mapas:** só não dirigidos, com no máximo 26 locais no gerador (letras de A a Z).

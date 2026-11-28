@@ -248,7 +248,10 @@ def main() -> None:
     """Lê a seed da linha de comando (opcional), roda tudo e lista os arquivos gravados."""
     seed = SEED_PADRAO
     if len(sys.argv) > 1:
-        seed = int(sys.argv[1])
+        try:
+            seed = int(sys.argv[1])
+        except ValueError:
+            sys.exit("A seed precisa ser um número inteiro. Uso: python -m metricas.benchmark [seed]")
     print(f"Benchmark da Urna Lógica, seed {seed}.")
     print("O Bubble Sort com 5.000 registros é a parte demorada; aguarde cerca de um minuto.")
     inicio = time.perf_counter()

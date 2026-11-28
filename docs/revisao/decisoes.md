@@ -269,3 +269,17 @@ Cada item diz o que foi decidido, por quê e como trocar. As duas primeiras fora
 
 - **O que:** `print` só no `main.py` (o servidor não imprime); a posição dos locais no mapa fica no `app.js`, por ser só desenho; nomes de locais com mais de 13 letras aparecem no mapa só com a última palavra.
 - **Commits:** o Incremento 8a e o guia de estudo foram para commits próprios quando a Fase 1 na web foi validada.
+
+## Correções da validação (28/11/2026)
+
+### D47. Quick Sort: recursão só no lado menor
+
+- **O que:** `_quick_sort` passou a usar um laço: particiona, chama a si mesmo só para o lado menor do pivô e continua no lado maior. Substitui a parte de D3 que falava em estouro de recursão.
+- **Por quê:** a validação mostrou que 6.000 itens com poucas chaves distintas derrubavam o programa com `RecursionError`. Com a mudança a profundidade fica limitada a log₂ n. As partições feitas são as mesmas, então comparações e movimentações não mudam.
+- **O que continua valendo:** com muitas chaves iguais o custo ainda é O(n²); só não quebra.
+
+### D48. Entradas inválidas tratadas como recusa, não como erro técnico
+
+- **O que:** `ler_inteiro` aceita só o que `int()` consegue converter (o caractere `²` derrubava o jogo); `--porta` é conferida entre 0 e 65535 e porta ocupada vira mensagem; o benchmark recusa seed que não é número; a API recusa `fase` e `tipo` de tipo errado; o servidor responde 400 a JSON aninhado demais e a corpo grande demais, e 405 a PUT, DELETE e PATCH.
+- **Limite conhecido:** corpo acima de 1 MB não é lido; o servidor fecha a conexão sem responder. O navegador nunca manda isso (uma ação tem poucas dezenas de bytes) e o servidor continua atendendo normalmente depois.
+- **Por quê:** o enunciado pede tratamento de entradas inválidas. Todos esses casos foram achados com entradas aleatórias e ganharam teste de regressão.

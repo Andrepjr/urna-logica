@@ -134,13 +134,22 @@ def _intercalar(vetor: list, auxiliar: list, inicio: int, meio: int, fim: int,
 
 def _quick_sort(vetor: list, inicio: int, fim: int,
                 chave: Callable, metricas: Metricas) -> None:
-    """Ordena o trecho [inicio, fim] do vetor (as duas pontas inclusas)."""
-    # Caso-base: trecho com zero ou um elemento já está ordenado.
-    if inicio >= fim:
-        return
-    posicao_pivo = _particionar(vetor, inicio, fim, chave, metricas)
-    _quick_sort(vetor, inicio, posicao_pivo - 1, chave, metricas)
-    _quick_sort(vetor, posicao_pivo + 1, fim, chave, metricas)
+    """Ordena o trecho [inicio, fim] do vetor (as duas pontas inclusas).
+
+    Depois de particionar, a função chama a si mesma só para o lado MENOR do
+    pivô; o lado maior é tratado na volta seguinte do laço. Como o lado menor
+    tem no máximo metade do trecho, a recursão nunca passa de log2(n) níveis,
+    mesmo quando o pivô divide mal (por exemplo, com milhares de chaves iguais).
+    """
+    # Caso-base: trecho com zero ou um elemento já está ordenado e o laço não roda.
+    while inicio < fim:
+        posicao_pivo = _particionar(vetor, inicio, fim, chave, metricas)
+        if posicao_pivo - inicio < fim - posicao_pivo:
+            _quick_sort(vetor, inicio, posicao_pivo - 1, chave, metricas)
+            inicio = posicao_pivo + 1       # continua no lado direito, que é o maior
+        else:
+            _quick_sort(vetor, posicao_pivo + 1, fim, chave, metricas)
+            fim = posicao_pivo - 1          # continua no lado esquerdo, que é o maior
 
 
 def _particionar(vetor: list, inicio: int, fim: int,

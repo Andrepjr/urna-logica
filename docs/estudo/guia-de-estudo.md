@@ -632,12 +632,17 @@ Total: 8 comparações e 24 movimentações. As movimentações se conferem assi
 [`_quick_sort(vetor, inicio, fim, ...)`](../../algoritmos/ordenacao.py#L135) ordena o trecho `[inicio, fim]` (aqui as duas pontas entram):
 
 ```python
-if inicio >= fim:            # caso-base: 0 ou 1 elemento
-    return
-posicao_pivo = _particionar(vetor, inicio, fim, ...)
-_quick_sort(vetor, inicio, posicao_pivo - 1, ...)
-_quick_sort(vetor, posicao_pivo + 1, fim, ...)
+while inicio < fim:          # caso-base: com 0 ou 1 elemento o laço não roda
+    posicao_pivo = _particionar(vetor, inicio, fim, ...)
+    if posicao_pivo - inicio < fim - posicao_pivo:
+        _quick_sort(vetor, inicio, posicao_pivo - 1, ...)   # recursão no lado menor (esquerdo)
+        inicio = posicao_pivo + 1                           # o laço continua no lado maior
+    else:
+        _quick_sort(vetor, posicao_pivo + 1, fim, ...)      # recursão no lado menor (direito)
+        fim = posicao_pivo - 1
 ```
+
+A ideia é a de sempre: particiona, depois ordena o lado esquerdo e o lado direito do pivô. O detalhe é **como** os dois lados são ordenados. A função chama a si mesma só para o lado **menor**; o lado maior é resolvido na volta seguinte do `while`, ajustando `inicio` ou `fim`. O resultado e as contagens são os mesmos de duas chamadas recursivas. A vantagem: como o lado menor tem no máximo metade do trecho, a recursão nunca passa de log₂ n níveis. Sem esse cuidado, um vetor com milhares de chaves iguais faria milhares de chamadas empilhadas e o Python interromperia o programa.
 
 [`_particionar`](../../algoritmos/ordenacao.py#L146) faz três coisas:
 
@@ -678,7 +683,7 @@ Os trechos que sobram têm um elemento só (caso-base). Vetor final: `1 2 3 4 5`
 
 **Complexidade.** Cada partição custa O(tamanho do trecho). Com divisões equilibradas são log₂ n níveis: **O(n log n)** no caso médio. O pior caso continua sendo **O(n²)**; a mediana de três só o torna raro.
 
-**Limitação conhecida (para dizer com honestidade se perguntarem).** Com muitas chaves **iguais**, a partição de Lomuto manda todos os empatados para o mesmo lado, e o algoritmo cai em O(n²) com recursão profunda. Não acontece no jogo (12 registros) nem no benchmark (a chave da auditoria não tem empates). A correção seria a partição em três vias (menores, iguais, maiores).
+**Limitação conhecida (para dizer com honestidade se perguntarem).** Com muitas chaves **iguais**, a partição de Lomuto manda todos os empatados para o mesmo lado, e o algoritmo cai em O(n²): fica lento, mas termina, porque a recursão só desce pelo lado menor. Não acontece no jogo (12 registros) nem no benchmark (a chave da auditoria não tem empates). A melhoria seria a partição em três vias (menores, iguais, maiores).
 
 **Não é estável:** as trocas levam elementos para longe, passando por cima de outros de chave igual.
 
@@ -748,7 +753,7 @@ O vetor continuaria ordenado, mas o algoritmo deixaria de ser estável: dois ele
 
 <details><summary>Qual é o caso-base da recursão do Merge Sort e do Quick Sort?</summary>
 
-Trecho com zero ou um elemento, que já está ordenado. No Merge: `if fim - inicio <= 1: return`. No Quick: `if inicio >= fim: return`.
+Trecho com zero ou um elemento, que já está ordenado. No Merge: `if fim - inicio <= 1: return`. No Quick: o laço `while inicio < fim` não chega a rodar e a função retorna.
 </details>
 
 <details><summary>Por que o Merge Sort é O(n log n) mesmo no pior caso?</summary>
@@ -2634,7 +2639,7 @@ Sim, em papéis que não substituem as estruturas avaliadas: o `Grafo` usa `dict
 Só em dois lugares: dentro de `Estado.chave`, para pôr meia dúzia de pistas em ordem alfabética, e nos testes, como gabarito para conferir os nossos sorts. Nenhuma ordenação do jogo usa `sorted()` ou `.sort()`.
 
 **"O Quick Sort de vocês tem algum ponto fraco?"**
-Tem. Com muitas chaves iguais, a partição de Lomuto põe todos os iguais do mesmo lado e o algoritmo cai para O(n²), podendo estourar a recursão em vetores grandes. Não acontece no jogo (12 registros) nem no benchmark (chave sem empates). A correção seria a partição em três vias.
+Tem. Com muitas chaves iguais, a partição de Lomuto põe todos os iguais do mesmo lado e o algoritmo cai para O(n²): fica lento. Ele não quebra, porque a recursão é feita só no lado menor do pivô, o que limita a profundidade a log₂ n. Não acontece no jogo (12 registros) nem no benchmark (chave sem empates). A melhoria seria a partição em três vias.
 
 **"Por que o solver passa duas vezes pelo mesmo lugar?"**
 Porque ele não busca em locais, busca em estados. Voltar ao local A com menos energia ou com uma pista nova é outro estado. É isso que permite ao solver ir até B buscar a pista SEQ e depois usar a porta.
