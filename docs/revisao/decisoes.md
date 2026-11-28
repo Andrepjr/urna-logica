@@ -189,3 +189,48 @@ Cada item diz o que foi decidido, por quê e como trocar. As duas primeiras fora
 
 - **O que:** a entrada Resolver mostra o resultado mas não dá o Selo 3.
 - **Por quê:** o selo é do jogador que percorre o mapa. Na Fase 5 o jogador pode pedir o caminho ao solver, como a seção 9 prevê.
+
+### D34. Formato da Fase 5
+
+- **O que:** a Fase 5 é um menu com as três etapas (lote, triagem, mapa), que podem ser feitas em qualquer ordem, mais o relatório, a comparação BFS × DFS e a árvore de busca. O relatório pode ser emitido a qualquer momento; as etapas pendentes aparecem como `[FALHA]`. O Selo 5 sai quando o relatório dá "consistente".
+- **Por quê:** a seção 9 da arquitetura lista as etapas e diz que a trilha é consistente "só se todas passarem", mas não diz se a ordem é obrigatória. Deixar o relatório livre mostra que ele é calculado pelas regras e não é uma tela fixa de vitória.
+- **Lote:** o jogador escolhe a seed do lote ao entrar na fase (Enter usa a seed da partida).
+- **Evidências:** a triagem da Fase 5 usa as mesmas seis evidências de `dados/triagem.json`. A arquitetura fala em "evidências do lote" mas só define esse conjunto.
+
+### D35. O que conta como "pistas exigidas presentes"
+
+- **O que:** `verificar_pistas` reúne as portas de todas as arestas atravessadas pelo caminho e confere que cada pista correspondente está no estado final.
+- **Por quê:** a arquitetura cita a verificação sem defini-la. Pela regra R3.4, toda aresta que chega a F tem porta AUT, então um caminho aceito sempre termina com AUT; a verificação confirma isso olhando o estado final.
+- **Observação:** em um caminho que `aplicar` aceita, essa verificação passa sempre. Ela fica no relatório como conferência independente, pedida pela seção 9.
+
+### D36. Cenário grande
+
+- **O que:** `dados/gerador.gerar_mapa` produz 16 locais (A a P), 3 pistas (P1 a P3) e energia 12. A checagem "existe solução" fica em `jogo/fase5.preparar_cenario_grande`, que sorteia outro mapa com o mesmo gerador até a BFS achar caminho.
+- **Por quê:** a seção 9 pede "cerca de 16 vértices, 3 pistas e energia maior" e que o gerador confira com a BFS. Colocar a BFS dentro de `dados/` faria `dados/` depender de `jogo/`; por isso a geração fica em `dados/` e a conferência em `jogo/`.
+- **Regra das portas:** toda ligação que chega ao destino exige P1; P2 e P3 fecham duas ligações sorteadas cada.
+- **Como trocar:** os tamanhos são parâmetros de `gerar_mapa`.
+
+### D37. Ordem da tabela BFS × DFS e desenho da árvore de busca
+
+- **Tabela:** ordenada com o `merge_sort` próprio pela chave `(estados expandidos, cenário, busca)`.
+- **Árvore:** sob cada estado aparecem primeiro os filhos expandidos, na ordem de visita, e depois os barrados naquele pai. Não é exatamente a ordem em que os sucessores foram gerados, porque o resultado da busca guarda as duas listas separadas.
+- **Só com AVL:** a árvore só é desenhada para buscas com controle de visitados; sem controle, a mesma chave aparece várias vezes e o dicionário `arvore` não representa uma árvore.
+
+### D38. Benchmark
+
+- **`print` em `metricas/benchmark.py`:** a regra do projeto diz que `print` só existe em `interface/` e `main.py`. O benchmark é outro ponto de entrada (`python -m metricas.benchmark`) e imprime o andamento **apenas dentro de `main()`**; as funções de medição não imprimem nada. Se a regra tiver de valer ao pé da letra, basta apagar as chamadas a `print` de `main()`.
+- **Formato dos CSVs:** o ambiente vai em linhas `# chave: valor` antes do cabeçalho das colunas; codificação `utf-8-sig`, para o Excel reconhecer os acentos. Quem ler com `csv` precisa pular as linhas que começam com `#`.
+- **Memória:** lida com `ctypes` (`GetPhysicallyInstalledSystemMemory`) no Windows e `os.sysconf` nos demais; sai "desconhecida" se o sistema não informar. A biblioteca padrão não tem função direta para isso.
+- **Busca sem controle:** `busca.csv` inclui as execuções com `SemControle`, que são a evidência pedida na seção 8.
+- **Resultados versionados:** os arquivos de `metricas/resultados/` entram no commit, para o relatório poder citá-los.
+
+### D39. `dict` e `set` fora do papel de "visitados"
+
+- **O que:** `Grafo` usa três `dict` (adjacência, nomes e pistas dos vértices); `ResultadoBusca.arvore` é um `dict`; `carregar_lote` e `verificar_integridade` usam `set` de ids; `interface/render.py` usa `dict` para montar os filhos de cada estado no desenho da árvore.
+- **Por quê:** a arquitetura permite `dict` na lista de adjacência até a resposta da professora e define `arvore` como `dict`. Nenhum desses usos controla estados visitados do solver; esse papel é só da `ArvoreAVL`.
+- **A confirmar:** se a professora exigir estruturas próprias também nesses pontos, os dicionários do `Grafo` são os primeiros a trocar.
+
+### D40. Reorganização do menu
+
+- **O que:** as telas das Fases 1 a 3 passaram a usar `mostrar_ordenacao`, `laco_da_triagem` e `laco_do_mapa`, que a Fase 5 também usa. As opções passaram a dizer "Reiniciar a triagem" e "Reiniciar o percurso".
+- **Por quê:** evitar duas cópias dos mesmos laços de tela, uma por fase.

@@ -6,6 +6,7 @@ o módulo nunca usa o `random` global.
 
 import random
 
+from modelo.grafo import Grafo, Mapa
 from modelo.registro import STATUS_VALIDOS, Registro
 
 TOTAL_ZONAS = 5
@@ -75,3 +76,64 @@ def _formatar_horario(segundos: int) -> str:
     minutos = (segundos % 3600) // 60
     resto = segundos % 60
     return f"{horas:02d}:{minutos:02d}:{resto:02d}"
+
+
+def gerar_mapa(rng: random.Random, total_vertices: int = 16, total_pistas: int = 3,
+               energia: int = 12) -> Mapa:
+    """Gera um mapa fictício com portas e pistas a partir do gerador com seed. O(V + E).
+
+    O mapa pode sair sem solução (uma pista pode ficar atrás da própria
+    porta, ou a energia pode não bastar). Quem chama deve conferir com o
+    solver; `jogo.fase5.preparar_cenario_grande` faz isso.
+    """
+    if total_vertices > 26 or total_vertices < total_pistas + 2:
+        raise ValueError("o mapa precisa de pistas + 2 a 26 vértices")
+    vertices = [chr(ord("A") + indice) for indice in range(total_vertices)]
+    inicio = vertices[0]
+    fim = vertices[-1]
+
+    # 1. Ligações. Cada vértice novo se liga a um anterior sorteado: isso forma
+    #    uma árvore e garante que todo local se conecta ao início. Depois
+    #    entram ligações extras, que criam ciclos e caminhos alternativos.
+    ligacoes = []
+    for indice in range(1, total_vertices):
+        ligacoes.append((vertices[rng.randrange(indice)], vertices[indice]))
+    for _ in range(total_vertices // 2):
+        origem, chegada = rng.sample(vertices, 2)
+        if (origem, chegada) not in ligacoes and (chegada, origem) not in ligacoes:
+            ligacoes.append((origem, chegada))
+
+    # 2. Pistas: ficam em locais sorteados que não são o início nem o fim.
+    pistas = [f"P{numero}" for numero in range(1, total_pistas + 1)]
+    locais_com_pista = rng.sample(vertices[1:-1], total_pistas)
+
+    # 3. Portas. Toda ligação que chega ao fim exige a primeira pista;
+    #    cada uma das outras pistas fecha duas ligações sorteadas.
+    portas: list[str | None] = [None] * len(ligacoes)
+    livres = []
+    for indice, (origem, chegada) in enumerate(ligacoes):
+        if fim in (origem, chegada):
+            portas[indice] = pistas[0]
+        else:
+            livres.append(indice)
+    for pista in pistas[1:]:
+        for _ in range(2):
+            if livres:
+                portas[livres.pop(rng.randrange(len(livres)))] = pista
+
+    # 4. Montagem do grafo.
+    grafo = Grafo()
+    for vertice in vertices:
+        pista = None
+        if vertice in locais_com_pista:
+            pista = pistas[locais_com_pista.index(vertice)]
+        grafo.adicionar_vertice(vertice, f"Unidade {vertice}", pista)
+    for indice, (origem, chegada) in enumerate(ligacoes):
+        grafo.adicionar_aresta(origem, chegada, 1, portas[indice])
+    return Mapa(
+        nome=f"Mapa gerado de {total_vertices} locais",
+        grafo=grafo,
+        inicio=inicio,
+        destino=fim,
+        energia_inicial=energia,
+    )

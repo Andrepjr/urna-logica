@@ -9,7 +9,6 @@ from interface import menu, render
 from jogo.progresso import Progresso
 
 SEED_PADRAO = 2042
-MAIOR_SEED = 999999
 
 APRESENTACAO = """\
 Verídia, ano de 2042. Uma falha de sincronização atingiu o sistema de
@@ -51,8 +50,8 @@ def main() -> None:
         print(render.titulo("URNA LÓGICA - O Enigma da Eleição de Verídia"))
         print(APRESENTACAO)
         seed = menu.ler_inteiro(
-            f"\nSeed da partida, de 0 a {MAIOR_SEED} (Enter para {SEED_PADRAO}): ",
-            0, MAIOR_SEED, SEED_PADRAO,
+            f"\nSeed da partida, de 0 a {menu.MAIOR_SEED} (Enter para {SEED_PADRAO}): ",
+            0, menu.MAIOR_SEED, SEED_PADRAO,
         )
         menu_principal(Progresso(seed))
     except (EOFError, KeyboardInterrupt):

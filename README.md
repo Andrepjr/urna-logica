@@ -14,11 +14,21 @@ Python 3.11 ou superior. Nenhuma dependência externa.
 python main.py
 ```
 
+O jogo pede a seed da partida (Enter usa 2042) e abre o menu: Jogar, Resolver, Instruções, Resultados e Sair. A mesma seed repete os mesmos dados.
+
 ## Como testar
 
 ```powershell
 python -m unittest discover -s tests -v
 ```
+
+## Como medir
+
+```powershell
+python -m metricas.benchmark
+```
+
+Grava em `metricas/resultados/` os arquivos `ordenacao.csv`, `busca.csv`, `avl.csv` e `avl_evidencias.txt`. Leva cerca de um minuto. Um número depois do comando troca a seed.
 
 ## Documentação
 
@@ -26,7 +36,7 @@ python -m unittest discover -s tests -v
 - `docs/arquitetura.md`: arquitetura, assinaturas, regras de cada fase e plano de testes.
 - `docs/log_iag.md`: registro do uso de IA generativa.
 - `docs/prompts/`: prompts usados em cada incremento.
-- `docs/revisao/`: material de revisão de cada incremento (saída dos testes, explicações, perguntas de verificação, decisões e pendências).
+- `docs/revisao/`: material de revisão de cada incremento (saída dos testes, explicações, perguntas de verificação, decisões e pendências). Comece por `docs/revisao/RESUMO.md`.
 
 ## Estado do projeto
 
@@ -36,4 +46,4 @@ python -m unittest discover -s tests -v
 - [x] 4. Grafo e busca no grafo pequeno
 - [x] 5. Estado e regras do mapa
 - [x] 6. AVL e solver
-- [ ] 7. Integração e medição
+- [x] 7. Integração e medição

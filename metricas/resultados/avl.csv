@@ -1,0 +1,25 @@
+﻿# processador: AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD
+# nucleos logicos: 12
+# memoria: 16.0 GB
+# sistema: Windows-11-10.0.26300-SP0
+# python: 3.13.14
+# data: 2026-11-28
+# seed: 2042
+# repeticoes por medida de tempo: 5 (registrada a mediana)
+# relogio: time.perf_counter()
+origem,n,altura,limite_teorico,LL,RR,LR,RL
+"visitados da BFS, cenário pequeno: Verídia, 9 locais, energia 6",25,6,6.85,1,3,2,3
+"visitados da DFS recursiva, cenário pequeno: Verídia, 9 locais, energia 6",18,5,6.22,4,3,0,3
+"visitados da DFS iterativa, cenário pequeno: Verídia, 9 locais, energia 6",18,5,6.22,4,3,0,3
+"visitados da BFS, cenário grande: gerado, 16 locais, energia 12, seed 2042",224,9,11.26,67,15,14,19
+"visitados da DFS recursiva, cenário grande: gerado, 16 locais, energia 12, seed 2042",198,9,11.01,21,36,17,24
+"visitados da DFS iterativa, cenário grande: gerado, 16 locais, energia 12, seed 2042",198,9,11.01,21,36,17,24
+100 inteiros em ordem crescente,100,7,9.61,0,93,0,0
+100 inteiros em ordem decrescente,100,7,9.61,93,0,0,0
+100 inteiros em ordem aleatória,100,8,9.61,11,14,4,6
+1000 inteiros em ordem crescente,1000,10,14.35,0,990,0,0
+1000 inteiros em ordem decrescente,1000,10,14.35,990,0,0,0
+1000 inteiros em ordem aleatória,1000,12,14.35,129,119,107,95
+5000 inteiros em ordem crescente,5000,13,17.70,0,4987,0,0
+5000 inteiros em ordem decrescente,5000,13,17.70,4987,0,0,0
+5000 inteiros em ordem aleatória,5000,15,17.70,589,599,594,602

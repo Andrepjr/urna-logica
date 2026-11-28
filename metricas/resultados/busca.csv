@@ -1,0 +1,22 @@
+﻿# processador: AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD
+# nucleos logicos: 12
+# memoria: 16.0 GB
+# sistema: Windows-11-10.0.26300-SP0
+# python: 3.13.14
+# data: 2026-11-28
+# seed: 2042
+# repeticoes por medida de tempo: 5 (registrada a mediana)
+# relogio: time.perf_counter()
+cenario,algoritmo,controle_de_visitados,estados_possiveis,estados_expandidos,repetidos_barrados,max_fronteira,movimentos_do_caminho,custo,tempo_ms_mediana
+"pequeno: Verídia, 9 locais, energia 6",BFS,AVL,252,25,9,35,4,4,0.296
+"pequeno: Verídia, 9 locais, energia 6",BFS,nenhum,252,34,0,61,4,4,0.302
+"pequeno: Verídia, 9 locais, energia 6",DFS recursiva,AVL,252,18,4,7,6,6,0.145
+"pequeno: Verídia, 9 locais, energia 6",DFS recursiva,nenhum,252,22,0,7,6,6,0.109
+"pequeno: Verídia, 9 locais, energia 6",DFS iterativa,AVL,252,18,4,11,6,6,0.157
+"pequeno: Verídia, 9 locais, energia 6",DFS iterativa,nenhum,252,22,0,11,6,6,0.121
+"grande: gerado, 16 locais, energia 12, seed 2042",BFS,AVL,1664,224,220,146,8,8,3.021
+"grande: gerado, 16 locais, energia 12, seed 2042",BFS,nenhum,1664,7913,0,15577,8,8,82.589
+"grande: gerado, 16 locais, energia 12, seed 2042",DFS recursiva,AVL,1664,198,177,13,12,12,2.419
+"grande: gerado, 16 locais, energia 12, seed 2042",DFS recursiva,nenhum,1664,5086,0,13,12,12,24.111
+"grande: gerado, 16 locais, energia 12, seed 2042",DFS iterativa,AVL,1664,198,177,31,12,12,2.379
+"grande: gerado, 16 locais, energia 12, seed 2042",DFS iterativa,nenhum,1664,5086,0,31,12,12,26.760

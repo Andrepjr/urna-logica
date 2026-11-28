@@ -10,8 +10,9 @@ from estruturas.lista_ligada import ListaDupla
 from estruturas.pilha import Pilha
 from interface import render
 from jogo.fase1 import ordenar_lote, preparar_lote
-from jogo.fase2 import ACEITAR, DESCARTAR, RETER, Triagem
+from jogo.fase2 import ACEITAR, DESCARTAR, RECUPERAR, RETER, Triagem
 from jogo.fase3 import resolver
+from jogo.fase5 import AuditoriaFinal, comparar_buscas
 from jogo.progresso import Progresso
 from jogo.regras_mapa import Acao, aplicar, estado_inicial
 from modelo.estado import Estado
@@ -181,6 +182,77 @@ class TestSolver(unittest.TestCase):
             render.desenhar_resumo_avl(arvore),
             "AVL de visitados: 3 chaves | altura 2 | rotações LL 0, RR 1, LR 0, RL 0",
         )
+
+
+class TestFase5(unittest.TestCase):
+
+    def test_arvore_de_busca_recuada_por_profundidade(self):
+        resultado = resolver(carregar_mapa(), 0, ArvoreAVL())
+        linhas = render.desenhar_arvore_de_busca(resultado).split("\n")
+        self.assertEqual(linhas[0], "A/6 *")
+        self.assertEqual(linhas[1], "  B/5+SEQ *")
+        self.assertEqual(linhas[2], "    A/4+SEQ")
+        self.assertIn("        F/2+AUT+SEQ *", linhas)
+        # Uma linha por estado expandido e uma por estado barrado.
+        self.assertEqual(len(linhas), resultado.estados_expandidos + resultado.estados_repetidos)
+
+    def test_arvore_marca_os_repetidos_sob_o_pai_que_os_gerou(self):
+        resultado = resolver(carregar_mapa(), 0, ArvoreAVL())
+        linhas = render.desenhar_arvore_de_busca(resultado).split("\n")
+        repetidos = [linha for linha in linhas if linha.endswith("(repetido)")]
+        self.assertEqual(len(repetidos), resultado.estados_repetidos)
+        indice = linhas.index("      C/3+SEQ")
+        self.assertEqual(linhas[indice + 1], "        E/2+SEQ")
+        self.assertEqual(linhas[indice + 2], "        A/2+SEQ (repetido)")
+
+    def test_arvore_marca_o_caminho_com_asterisco(self):
+        resultado = resolver(carregar_mapa(), 0, ArvoreAVL())
+        linhas = render.desenhar_arvore_de_busca(resultado).split("\n")
+        marcadas = [linha.strip() for linha in linhas if linha.endswith(" *")]
+        self.assertEqual(marcadas, ["A/6 *", "B/5+SEQ *", "D/4+AUT+SEQ *", "E/3+AUT+SEQ *", "F/2+AUT+SEQ *"])
+
+    def test_arvore_sem_solucao_nao_marca_caminho(self):
+        mapa = dataclasses.replace(carregar_mapa(), energia_inicial=3)
+        resultado = resolver(mapa, 1, ArvoreAVL())
+        texto = render.desenhar_arvore_de_busca(resultado)
+        self.assertNotIn("*", texto)
+        self.assertEqual(texto.split("\n")[0], "A/3")
+
+    def test_arvore_de_busca_vazia(self):
+        visitados = ArvoreAVL()
+        mapa = carregar_mapa()
+        visitados.inserir(estado_inicial(mapa).chave())
+        resultado = resolver(mapa, 0, visitados)
+        self.assertEqual(render.desenhar_arvore_de_busca(resultado), "(nenhum estado expandido)")
+
+    def test_relatorio_inconsistente(self):
+        evidencias, capacidade = carregar_triagem()
+        auditoria = AuditoriaFinal(2042, carregar_mapa(), evidencias, capacidade)
+        texto = render.desenhar_relatorio(auditoria.relatorio())
+        self.assertEqual(texto.count("[FALHA]"), 5)
+        self.assertIn("Trilha de auditoria: INCONSISTENTE", texto)
+        self.assertIn("Caminho: nenhum registrado", texto)
+
+    def test_relatorio_consistente(self):
+        evidencias, capacidade = carregar_triagem()
+        auditoria = AuditoriaFinal(2042, carregar_mapa(), evidencias, capacidade)
+        auditoria.ordenar(3, 1)
+        for tipo in (RETER, ACEITAR, DESCARTAR, ACEITAR, DESCARTAR, RECUPERAR, ACEITAR):
+            auditoria.triagem.executar(tipo)
+        auditoria.pedir_caminho_ao_solver(0)
+        texto = render.desenhar_relatorio(auditoria.relatorio())
+        self.assertEqual(texto.count("[ OK  ]"), 5)
+        self.assertIn("Trilha de auditoria: CONSISTENTE", texto)
+        self.assertIn("Caminho (BFS): A -> B -> D -> E -> F", texto)
+        self.assertIn("Custo: 4 de energia | Estados expandidos pela busca: 25", texto)
+
+    def test_tabela_de_comparacao(self):
+        linhas = comparar_buscas([("pequeno", carregar_mapa())])
+        tabela = render.tabela_comparacao(linhas).split("\n")
+        self.assertEqual(len(tabela), 4)
+        self.assertIn("Cenário", tabela[0])
+        self.assertIn("A-B-D-E-F", tabela[3])
+        self.assertEqual(tabela[3].split()[:5], ["pequeno", "BFS", "25", "9", "35"])
 
 
 if __name__ == "__main__":

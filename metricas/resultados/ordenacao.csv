@@ -1,0 +1,37 @@
+﻿# processador: AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD
+# nucleos logicos: 12
+# memoria: 16.0 GB
+# sistema: Windows-11-10.0.26300-SP0
+# python: 3.13.14
+# data: 2026-11-28
+# seed: 2042
+# repeticoes por medida de tempo: 5 (registrada a mediana)
+# relogio: time.perf_counter()
+algoritmo,entrada,n,comparacoes,movimentacoes,tempo_ms_mediana
+Bubble Sort,aleatoria,100,4929,5124,1.420
+Merge Sort,aleatoria,100,530,1344,0.260
+Quick Sort,aleatoria,100,671,532,0.194
+Bubble Sort,ordenada,100,99,0,0.022
+Merge Sort,ordenada,100,316,1344,0.196
+Quick Sort,ordenada,100,606,252,0.166
+Bubble Sort,inversa,100,4950,9900,1.648
+Merge Sort,inversa,100,356,1344,0.208
+Quick Sort,inversa,100,825,936,0.247
+Bubble Sort,aleatoria,1000,499485,494144,153.656
+Merge Sort,aleatoria,1000,8722,19952,5.830
+Quick Sort,aleatoria,1000,10386,9828,4.010
+Bubble Sort,ordenada,1000,999,0,0.281
+Merge Sort,ordenada,1000,4932,19952,3.558
+Quick Sort,ordenada,1000,9009,2044,2.490
+Bubble Sort,inversa,1000,499500,999000,180.071
+Merge Sort,inversa,1000,5044,19952,3.545
+Quick Sort,inversa,1000,15773,18168,5.733
+Bubble Sort,aleatoria,5000,12492550,12389444,4316.782
+Merge Sort,aleatoria,5000,55282,123616,28.470
+Quick Sort,aleatoria,5000,67184,59856,23.358
+Bubble Sort,ordenada,5000,4999,0,1.321
+Merge Sort,ordenada,5000,29804,123616,21.565
+Quick Sort,ordenada,5000,57726,11808,16.426
+Bubble Sort,inversa,5000,12497500,24995000,5202.566
+Merge Sort,inversa,5000,32004,123616,22.181
+Quick Sort,inversa,5000,107325,125784,36.971

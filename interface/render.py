@@ -10,6 +10,7 @@ from algoritmos.busca import ResultadoBusca
 from estruturas.avl import ArvoreAVL
 from jogo.fase1 import ResultadoOrdenacao
 from jogo.fase2 import Triagem
+from jogo.fase5 import LinhaDeComparacao, RelatorioDeEncerramento
 from jogo.progresso import NOMES_DAS_FASES, TOTAL_DE_FASES, Progresso
 from modelo.estado import Estado
 from modelo.evidencia import CONFERIDA, Evidencia
@@ -225,6 +226,89 @@ def desenhar_resumo_avl(arvore: ArvoreAVL) -> str:
         f"AVL de visitados: {len(arvore)} chaves | altura {arvore.altura()} | rotações "
         f"LL {rotacoes['LL']}, RR {rotacoes['RR']}, LR {rotacoes['LR']}, RL {rotacoes['RL']}"
     )
+
+
+def desenhar_arvore_de_busca(resultado: ResultadoBusca) -> str:
+    """Árvore de busca: um estado por linha, recuado conforme a profundidade.
+
+    Sob cada estado vêm primeiro os filhos que foram expandidos, na ordem
+    da visita, e depois os que a AVL barrou ali, marcados "(repetido)".
+    "*" marca os estados do caminho encontrado.
+    """
+    if len(resultado.ordem_visita) == 0:
+        return "(nenhum estado expandido)"
+
+    filhos: dict[tuple, list[tuple]] = {}
+    repetidos: dict[tuple, list[tuple]] = {}
+    for chave in resultado.ordem_visita:
+        filhos[chave] = []
+        repetidos[chave] = []
+    for chave in resultado.ordem_visita[1:]:
+        filhos[resultado.arvore[chave]].append(chave)
+    for chave_pai, chave in resultado.barrados:
+        repetidos[chave_pai].append(chave)
+
+    no_caminho = []
+    if resultado.caminho is not None:
+        # O objetivo é o último estado expandido; subindo pelos pais chega-se à raiz.
+        chave = resultado.ordem_visita[-1]
+        while chave is not None:
+            no_caminho.append(chave)
+            chave = resultado.arvore[chave]
+
+    linhas: list[str] = []
+    _desenhar_ramo(resultado.ordem_visita[0], 0, filhos, repetidos, no_caminho, linhas)
+    return "\n".join(linhas)
+
+
+def _desenhar_ramo(chave: tuple, profundidade: int, filhos: dict, repetidos: dict,
+                   no_caminho: list, linhas: list[str]) -> None:
+    """Acrescenta a linha do estado e, recuadas, as dos filhos e dos repetidos."""
+    marca = " *" if chave in no_caminho else ""
+    linhas.append(f"{'  ' * profundidade}{rotulo_chave(chave)}{marca}")
+    for filho in filhos[chave]:
+        _desenhar_ramo(filho, profundidade + 1, filhos, repetidos, no_caminho, linhas)
+    for repetido in repetidos[chave]:
+        linhas.append(f"{'  ' * (profundidade + 1)}{rotulo_chave(repetido)} (repetido)")
+
+
+def desenhar_relatorio(relatorio: RelatorioDeEncerramento) -> str:
+    """Relatório de encerramento: uma linha por verificação, o veredito e os dados do caminho."""
+    linhas = ["RELATÓRIO DE ENCERRAMENTO"]
+    for verificacao in relatorio.verificacoes:
+        marca = "[ OK  ]" if verificacao.passou else "[FALHA]"
+        linhas.append(f"  {marca} {verificacao.descricao}: {verificacao.detalhe}")
+    veredito = "CONSISTENTE" if relatorio.consistente else "INCONSISTENTE"
+    linhas.append(f"Trilha de auditoria: {veredito}")
+    if relatorio.caminho is None:
+        linhas.append("Caminho: nenhum registrado")
+    else:
+        linhas.append(
+            f"Caminho ({relatorio.origem_do_caminho}): {desenhar_trilha(relatorio.caminho)}"
+        )
+        linhas.append(
+            f"Custo: {relatorio.custo} de energia | Estados expandidos pela busca: "
+            f"{relatorio.estados_expandidos} | Tempo da busca: {relatorio.tempo_ms:.3f} ms"
+        )
+    return "\n".join(linhas)
+
+
+def tabela_comparacao(linhas: list[LinhaDeComparacao]) -> str:
+    """Tabela BFS x DFS, na ordem em que as linhas chegam (já ordenadas pelo jogo)."""
+    saida = [
+        "  Cenário              Busca           Expand.  Repet.  Front.  Custo  Tempo ms  Alt.AVL  Caminho"
+    ]
+    for linha in linhas:
+        if linha.caminho is None:
+            caminho = "(sem caminho)"
+        else:
+            caminho = "-".join(linha.caminho)
+        saida.append(
+            f"  {linha.cenario:<20} {linha.algoritmo:<14} {linha.estados_expandidos:>8}"
+            f" {linha.estados_repetidos:>7} {linha.max_fronteira:>7} {linha.custo:>6}"
+            f" {linha.tempo_ms:>9.3f} {linha.altura_avl:>8}  {caminho}"
+        )
+    return "\n".join(saida)
 
 
 def _caixas(itens: Iterable, formatar: Callable[[Any], str]) -> list[str]:

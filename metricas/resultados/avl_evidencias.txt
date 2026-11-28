@@ -1,0 +1,88 @@
+EVIDÊNCIAS DA AVL
+FB = altura da esquerda - altura da direita; folha tem altura 1.
+
+Caso direita-direita (RR): rotação simples à esquerda
+Inserções: 10, 20, 30
+Antes de inserir 30:
+10  [altura 2, FB -1]
+    D: 20  [altura 1, FB +0]
+Depois de inserir 30 (a árvore já rebalanceada):
+20  [altura 2, FB +0]
+    E: 10  [altura 1, FB +0]
+    D: 30  [altura 1, FB +0]
+Contadores de rotação: {'LL': 0, 'RR': 1, 'LR': 0, 'RL': 0}
+
+Caso esquerda-esquerda (LL): rotação simples à direita
+Inserções: 30, 20, 10
+Antes de inserir 10:
+30  [altura 2, FB +1]
+    E: 20  [altura 1, FB +0]
+Depois de inserir 10 (a árvore já rebalanceada):
+20  [altura 2, FB +0]
+    E: 10  [altura 1, FB +0]
+    D: 30  [altura 1, FB +0]
+Contadores de rotação: {'LL': 1, 'RR': 0, 'LR': 0, 'RL': 0}
+
+Caso esquerda-direita (LR): rotação dupla
+Inserções: 30, 10, 20
+Antes de inserir 20:
+30  [altura 2, FB +1]
+    E: 10  [altura 1, FB +0]
+Depois de inserir 20 (a árvore já rebalanceada):
+20  [altura 2, FB +0]
+    E: 10  [altura 1, FB +0]
+    D: 30  [altura 1, FB +0]
+Contadores de rotação: {'LL': 0, 'RR': 0, 'LR': 1, 'RL': 0}
+
+Caso direita-esquerda (RL): rotação dupla
+Inserções: 10, 30, 20
+Antes de inserir 20:
+10  [altura 2, FB -1]
+    D: 30  [altura 1, FB +0]
+Depois de inserir 20 (a árvore já rebalanceada):
+20  [altura 2, FB +0]
+    E: 10  [altura 1, FB +0]
+    D: 30  [altura 1, FB +0]
+Contadores de rotação: {'LL': 0, 'RR': 0, 'LR': 0, 'RL': 1}
+
+Buscas em uma árvore com as chaves 50, 30, 70, 20, 40, 60, 80, 10:
+50  [altura 4, FB +1]
+    E: 30  [altura 3, FB +1]
+        E: 20  [altura 2, FB +1]
+            E: 10  [altura 1, FB +0]
+        D: 40  [altura 1, FB +0]
+    D: 70  [altura 2, FB +0]
+        E: 60  [altura 1, FB +0]
+        D: 80  [altura 1, FB +0]
+buscar(40) -> True   (chave existente)
+buscar(45) -> False   (chave inexistente)
+inserir(40) -> False   (duplicata recusada)
+
+AVL de estados visitados depois da BFS no mapa de Verídia (energia 6):
+25 chaves, altura 6, rotações {'LL': 1, 'RR': 3, 'LR': 2, 'RL': 3}
+9 estados repetidos foram barrados pela árvore.
+('B', ('SEQ',), ('C-E', 'D-E'), 5)  [altura 6, FB -1]
+    E: ('A', ('SEQ',), ('C-E', 'D-E'), 4)  [altura 4, FB +1]
+        E: ('A', (), (), 6)  [altura 3, FB -1]
+            E: ('A', (), (), 4)  [altura 1, FB +0]
+            D: ('A', ('SEQ',), ('C-E', 'D-E'), 2)  [altura 2, FB +1]
+                E: ('A', ('AUT', 'SEQ'), ('C-E', 'D-E', 'E-F', 'F-I'), 2)  [altura 1, FB +0]
+        D: ('B', ('AUT', 'SEQ'), ('C-E', 'D-E', 'E-F', 'F-I'), 3)  [altura 2, FB -1]
+            D: ('B', ('SEQ',), ('C-E', 'D-E'), 3)  [altura 1, FB +0]
+    D: ('D', ('AUT', 'SEQ'), ('C-E', 'D-E', 'E-F', 'F-I'), 4)  [altura 5, FB -1]
+        E: ('C', ('SEQ',), ('C-E', 'D-E'), 3)  [altura 3, FB +0]
+            E: ('C', (), (), 5)  [altura 2, FB +0]
+                E: ('C', (), (), 3)  [altura 1, FB +0]
+                D: ('C', ('AUT', 'SEQ'), ('C-E', 'D-E', 'E-F', 'F-I'), 2)  [altura 1, FB +0]
+            D: ('D', ('AUT', 'SEQ'), ('C-E', 'D-E', 'E-F', 'F-I'), 2)  [altura 2, FB +0]
+                E: ('D', ('AUT',), ('E-F', 'F-I'), 3)  [altura 1, FB +0]
+                D: ('D', ('AUT', 'SEQ'), ('C-E', 'D-E', 'E-F', 'F-I'), 3)  [altura 1, FB +0]
+        D: ('G', ('AUT', 'SEQ'), ('C-E', 'D-E', 'E-F', 'F-I'), 3)  [altura 4, FB +1]
+            E: ('E', ('SEQ',), ('C-E', 'D-E'), 2)  [altura 3, FB -1]
+                E: ('E', ('AUT', 'SEQ'), ('C-E', 'D-E', 'E-F', 'F-I'), 3)  [altura 1, FB +0]
+                D: ('G', (), (), 4)  [altura 2, FB +0]
+                    E: ('F', ('AUT', 'SEQ'), ('C-E', 'D-E', 'E-F', 'F-I'), 2)  [altura 1, FB +0]
+                    D: ('G', ('AUT', 'SEQ'), ('C-E', 'D-E', 'E-F', 'F-I'), 2)  [altura 1, FB +0]
+            D: ('G', ('SEQ',), ('C-E', 'D-E'), 4)  [altura 2, FB +0]
+                E: ('G', ('SEQ',), ('C-E', 'D-E'), 2)  [altura 1, FB +0]
+                D: ('H', ('AUT', 'SEQ'), ('C-E', 'D-E', 'E-F', 'F-I'), 3)  [altura 1, FB +0]

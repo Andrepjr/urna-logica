@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from modelo.grafo import Grafo
+from modelo.grafo import Grafo, Mapa
 
 
 @dataclass(frozen=True)
@@ -38,3 +38,13 @@ def montar_grafo(vertices: str, ligacoes: list[str]) -> Grafo:
         origem, destino = ligacao.split("-")
         grafo.adicionar_aresta(origem, destino)
     return grafo
+
+
+def descrever_mapa(mapa: Mapa) -> tuple:
+    """Transforma o mapa em tuplas comparáveis: dados de partida, vértices e arestas."""
+    grafo = mapa.grafo
+    vertices = []
+    for vertice in grafo.vertices():
+        arestas = tuple((a.destino, a.custo, a.porta) for a in grafo.vizinhos(vertice))
+        vertices.append((vertice, grafo.nome(vertice), grafo.pista(vertice), arestas))
+    return (mapa.nome, mapa.inicio, mapa.destino, mapa.energia_inicial, tuple(vertices))
