@@ -35,5 +35,5 @@ python -m unittest discover -s tests -v
 - [x] 3. Fases 1 e 2 jogáveis
 - [x] 4. Grafo e busca no grafo pequeno
 - [x] 5. Estado e regras do mapa
-- [ ] 6. AVL e solver
+- [x] 6. AVL e solver
 - [ ] 7. Integração e medição

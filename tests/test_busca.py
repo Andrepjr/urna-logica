@@ -22,8 +22,9 @@ DFS (sempre o primeiro vizinho ainda não visto):
 
 import unittest
 
-from algoritmos.busca import ResultadoBusca, bfs, dfs_iterativa, dfs_recursiva
-from tests.apoio_busca import Local, VisitadosEmLista, montar_grafo, objetivo, sucessores_do_grafo
+from algoritmos.busca import ResultadoBusca, SemControle, bfs, dfs_iterativa, dfs_recursiva
+from estruturas.avl import ArvoreAVL
+from tests.apoio_busca import Local, montar_grafo, objetivo, sucessores_do_grafo
 
 LIGACOES_DO_ENUNCIADO = ["A-B", "A-C", "B-D", "C-D", "C-E", "D-F", "E-F"]
 
@@ -31,7 +32,7 @@ LIGACOES_DO_ENUNCIADO = ["A-B", "A-C", "B-D", "C-D", "C-E", "D-F", "E-F"]
 def buscar(algoritmo, origem: str, destino: str, ligacoes=LIGACOES_DO_ENUNCIADO,
            vertices: str = "ABCDEF") -> ResultadoBusca:
     grafo = montar_grafo(vertices, ligacoes)
-    return algoritmo(Local(origem), objetivo(destino), sucessores_do_grafo(grafo), VisitadosEmLista())
+    return algoritmo(Local(origem), objetivo(destino), sucessores_do_grafo(grafo), ArvoreAVL())
 
 
 def posicoes(chaves: list[tuple]) -> str:
@@ -144,7 +145,7 @@ class TestCasosLimite(unittest.TestCase):
         grafo.adicionar_aresta("B", "C", custo=5)
         for algoritmo in (bfs, dfs_recursiva, dfs_iterativa):
             with self.subTest(algoritmo=algoritmo.__name__):
-                resultado = algoritmo(Local("A"), objetivo("C"), sucessores_do_grafo(grafo), VisitadosEmLista())
+                resultado = algoritmo(Local("A"), objetivo("C"), sucessores_do_grafo(grafo), ArvoreAVL())
                 self.assertEqual(resultado.caminho, ["A", "B", "C"])
                 self.assertEqual(resultado.custo, 7)
 
@@ -154,9 +155,52 @@ class TestCasosLimite(unittest.TestCase):
         grafo.adicionar_aresta("A", "C", custo=10)
         grafo.adicionar_aresta("A", "B", custo=1)
         grafo.adicionar_aresta("B", "C", custo=1)
-        resultado = bfs(Local("A"), objetivo("C"), sucessores_do_grafo(grafo), VisitadosEmLista())
+        resultado = bfs(Local("A"), objetivo("C"), sucessores_do_grafo(grafo), ArvoreAVL())
         self.assertEqual(resultado.caminho, ["A", "C"])
         self.assertEqual(resultado.custo, 10)
+
+
+class TestControleDeVisitados(unittest.TestCase):
+
+    def test_a_avl_termina_com_uma_chave_por_estado_expandido(self):
+        grafo = montar_grafo("ABCDEF", LIGACOES_DO_ENUNCIADO)
+        visitados = ArvoreAVL()
+        resultado = bfs(Local("A"), objetivo("F"), sucessores_do_grafo(grafo), visitados)
+        self.assertEqual(len(visitados), resultado.estados_expandidos)
+        self.assertEqual(visitados.em_ordem(), sorted(resultado.ordem_visita))
+
+    def test_nenhum_estado_e_expandido_duas_vezes(self):
+        for algoritmo in (bfs, dfs_recursiva, dfs_iterativa):
+            with self.subTest(algoritmo=algoritmo.__name__):
+                resultado = buscar(algoritmo, "A", "Z", vertices="ABCDEFZ")
+                self.assertEqual(len(set(resultado.ordem_visita)), len(resultado.ordem_visita))
+
+    def test_avl_ja_preenchida_barra_o_estado_inicial(self):
+        grafo = montar_grafo("ABCDEF", LIGACOES_DO_ENUNCIADO)
+        visitados = ArvoreAVL()
+        visitados.inserir(("A",))
+        resultado = bfs(Local("A"), objetivo("F"), sucessores_do_grafo(grafo), visitados)
+        self.assertIsNone(resultado.caminho)
+        self.assertEqual(resultado.estados_expandidos, 0)
+        self.assertEqual(resultado.estados_repetidos, 1)
+
+    def test_sem_controle_aceita_chave_repetida(self):
+        livre = SemControle()
+        self.assertTrue(livre.inserir(("A",)))
+        self.assertTrue(livre.inserir(("A",)))
+
+    def test_sem_controle_expande_estados_repetidos(self):
+        # Árvore sem ciclo de volta: A leva a B e C, e os dois levam a D (sem retorno).
+        def sucessores(local):
+            destinos = {"A": "BC", "B": "D", "C": "D", "D": ""}[local.posicao]
+            return [(Local(destino), 1) for destino in destinos]
+
+        com_avl = bfs(Local("A"), objetivo("Z"), sucessores, ArvoreAVL())
+        sem_controle = bfs(Local("A"), objetivo("Z"), sucessores, SemControle())
+        self.assertEqual(posicoes(com_avl.ordem_visita), "ABCD")
+        self.assertEqual(com_avl.estados_repetidos, 1)
+        self.assertEqual(posicoes(sem_controle.ordem_visita), "ABCDD")
+        self.assertEqual(sem_controle.estados_repetidos, 0)
 
 
 if __name__ == "__main__":

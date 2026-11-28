@@ -5,8 +5,8 @@ As buscas não conhecem o jogo. Elas recebem:
 - `eh_objetivo(estado) -> bool`;
 - `sucessores(estado) -> lista de pares (estado seguinte, custo do passo)`,
   já na ordem em que devem ser explorados;
-- `visitados`: o controle de estados já vistos, com o método
-  `inserir(chave) -> bool`, que devolve False quando a chave já estava lá.
+- `visitados`: o controle de estados já vistos. É a `ArvoreAVL`; a busca usa
+  só `inserir(chave) -> bool`, que devolve False quando a chave já estava lá.
 
 Contrato do estado: ter o método `chave()`, que devolve uma tupla comparável
 cujo primeiro campo é a posição. Dois estados são "o mesmo" quando as
@@ -20,6 +20,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable
 
+from estruturas.avl import ArvoreAVL
 from estruturas.fila import Fila
 from estruturas.pilha import Pilha
 
@@ -39,13 +40,27 @@ class ResultadoBusca:
     barrados: list[tuple]                # pares (chave do pai, chave repetida)
 
 
-def bfs(inicial: Any, eh_objetivo: Callable, sucessores: Callable, visitados: Any) -> ResultadoBusca:
+class SemControle:
+    """Controle de visitados desligado: aceita qualquer chave, repetida ou não.
+
+    Existe só para medir quanto a AVL poupa. Usar apenas onde a busca termina
+    sozinha (no mapa, a energia sempre diminui); em um grafo com ciclo e sem
+    limite, a busca sem controle não para.
+    """
+
+    def inserir(self, chave: tuple) -> bool:
+        """Finge que toda chave é nova. O(1)."""
+        return True
+
+
+def bfs(inicial: Any, eh_objetivo: Callable, sucessores: Callable,
+        visitados: ArvoreAVL) -> ResultadoBusca:
     """Busca em largura: explora por camadas, usando a Fila própria como fronteira.
 
     Devolve o caminho com o menor número de passos. Só é também o de menor
     custo quando todos os passos custam o mesmo.
-    O(V + E) operações de fila sobre os estados alcançáveis, mais o custo de
-    `visitados.inserir` para cada estado retirado da fila.
+    O(V + E) operações de fila sobre os estados alcançáveis; cada estado
+    retirado da fila custa ainda um `visitados.inserir`, O(log n) na AVL.
     """
     inicio = time.perf_counter()
     resultado = _resultado_vazio()
@@ -74,7 +89,7 @@ def bfs(inicial: Any, eh_objetivo: Callable, sucessores: Callable, visitados: An
 
 
 def dfs_iterativa(inicial: Any, eh_objetivo: Callable, sucessores: Callable,
-                  visitados: Any) -> ResultadoBusca:
+                  visitados: ArvoreAVL) -> ResultadoBusca:
     """Busca em profundidade com a Pilha própria como fronteira.
 
     Os sucessores são empilhados de trás para frente para que o primeiro
@@ -111,7 +126,7 @@ def dfs_iterativa(inicial: Any, eh_objetivo: Callable, sucessores: Callable,
 
 
 def dfs_recursiva(inicial: Any, eh_objetivo: Callable, sucessores: Callable,
-                  visitados: Any) -> ResultadoBusca:
+                  visitados: ArvoreAVL) -> ResultadoBusca:
     """Busca em profundidade recursiva: a pilha é a própria pilha de chamadas.
 
     `max_fronteira` guarda aqui a maior profundidade de recursão atingida.
@@ -125,7 +140,7 @@ def dfs_recursiva(inicial: Any, eh_objetivo: Callable, sucessores: Callable,
 
 
 def _visitar(estado: Any, chave_pai: tuple | None, custo: int, profundidade: int,
-             eh_objetivo: Callable, sucessores: Callable, visitados: Any,
+             eh_objetivo: Callable, sucessores: Callable, visitados: ArvoreAVL,
              resultado: ResultadoBusca) -> bool:
     """Passo recursivo da DFS. Devolve True quando o objetivo foi encontrado."""
     chave = estado.chave()

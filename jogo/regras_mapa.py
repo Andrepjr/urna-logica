@@ -71,6 +71,21 @@ def aplicar(estado: Estado, acao: Acao, grafo: Grafo) -> Estado:
     )
 
 
+def percorrer(mapa: Mapa, caminho: list[str]) -> Estado:
+    """Reexecuta um caminho passo a passo com `aplicar` e devolve o estado final.
+
+    O caminho começa no início do mapa: ["A", "B", "D"]. Levanta
+    MovimentoInvalidoError no primeiro passo que violar uma regra, ou se o
+    caminho não começar no início. O(n) chamadas a `aplicar`.
+    """
+    if len(caminho) == 0 or caminho[0] != mapa.inicio:
+        raise MovimentoInvalidoError(f"o caminho precisa começar em {mapa.inicio}")
+    estado = estado_inicial(mapa)
+    for indice in range(1, len(caminho)):
+        estado = aplicar(estado, Acao(caminho[indice]), mapa.grafo)
+    return estado
+
+
 def explicar_bloqueio(estado: Estado, destino: str, grafo: Grafo) -> str:
     """Diz por que o movimento até `destino` é recusado; devolve "" se ele é permitido. O(grau)."""
     if not grafo.tem_vertice(destino):

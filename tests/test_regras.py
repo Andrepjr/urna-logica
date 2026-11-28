@@ -4,8 +4,10 @@ import dataclasses
 import json
 import unittest
 
+from algoritmos.busca import SemControle, bfs
 from dados.carregador import CAMINHO_MAPA, carregar_mapa, montar_mapa
-from jogo.fase3 import ExploracaoDoMapa
+from estruturas.avl import ArvoreAVL
+from jogo.fase3 import ALGORITMOS_DE_BUSCA, ExploracaoDoMapa, resolver
 from jogo.regras_mapa import (
     Acao,
     MovimentoInvalidoError,
@@ -15,6 +17,7 @@ from jogo.regras_mapa import (
     explicar_bloqueio,
     portas_da_pista,
 )
+from jogo.regras_mapa import percorrer as percorrer_caminho
 from modelo.estado import Estado
 from modelo.grafo import Mapa
 
@@ -35,11 +38,11 @@ def mapa_sem_pista_seq() -> Mapa:
 
 
 def percorrer(mapa: Mapa, caminho: str) -> Estado:
-    """Aplica os movimentos de um caminho como "ABDEF" a partir do estado inicial."""
-    estado = estado_inicial(mapa)
-    for destino in caminho[1:]:
-        estado = aplicar(estado, Acao(destino), mapa.grafo)
-    return estado
+    """Atalho para percorrer um caminho escrito como "ABDEF"."""
+    return percorrer_caminho(mapa, list(caminho))
+
+
+BFS, DFS_RECURSIVA, DFS_ITERATIVA = 0, 1, 2
 
 
 def destinos(acoes: list[Acao]) -> list[str]:
@@ -310,6 +313,159 @@ class TestExploracaoManual(unittest.TestCase):
             exploracao.mover(destino)
         self.assertTrue(exploracao.chegou())
         self.assertFalse(exploracao.sem_saida())
+
+
+class TestPercorrerCaminho(unittest.TestCase):
+
+    def test_reexecuta_o_caminho_e_devolve_o_estado_final(self):
+        final = percorrer_caminho(carregar_mapa(), ["A", "B", "D", "E", "F"])
+        self.assertEqual(final.posicao, "F")
+        self.assertEqual(final.energia, 2)
+
+    def test_caminho_de_um_vertice_e_o_estado_inicial(self):
+        mapa = carregar_mapa()
+        self.assertEqual(percorrer_caminho(mapa, ["A"]), estado_inicial(mapa))
+
+    def test_recusa_caminho_que_viola_uma_porta(self):
+        with self.assertRaises(MovimentoInvalidoError):
+            percorrer_caminho(carregar_mapa(), ["A", "C", "E", "F"])
+
+    def test_recusa_caminho_vazio_ou_que_nao_comeca_no_inicio(self):
+        mapa = carregar_mapa()
+        with self.assertRaises(MovimentoInvalidoError):
+            percorrer_caminho(mapa, [])
+        with self.assertRaises(MovimentoInvalidoError):
+            percorrer_caminho(mapa, ["B", "D"])
+
+
+class TestCenariosDoSolver(unittest.TestCase):
+    """Tabela de cenários da seção 7 da arquitetura."""
+
+    def test_energia_6_bfs(self):
+        resultado = resolver(mapa_com_energia(6), BFS, ArvoreAVL())
+        self.assertEqual(resultado.caminho, list("ABDEF"))
+        self.assertEqual(resultado.custo, 4)
+        self.assertEqual(resultado.estados_expandidos, 25)
+
+    def test_energia_6_dfs_recursiva(self):
+        resultado = resolver(mapa_com_energia(6), DFS_RECURSIVA, ArvoreAVL())
+        self.assertEqual(resultado.caminho, list("ABABDEF"))
+        self.assertEqual(resultado.custo, 6)
+        self.assertEqual(resultado.estados_expandidos, 18)
+
+    def test_energia_6_dfs_iterativa_repete_a_recursiva(self):
+        recursiva = resolver(mapa_com_energia(6), DFS_RECURSIVA, ArvoreAVL())
+        iterativa = resolver(mapa_com_energia(6), DFS_ITERATIVA, ArvoreAVL())
+        self.assertEqual(iterativa.caminho, recursiva.caminho)
+        self.assertEqual(iterativa.ordem_visita, recursiva.ordem_visita)
+        self.assertEqual(iterativa.estados_expandidos, 18)
+        self.assertEqual(iterativa.estados_repetidos, recursiva.estados_repetidos)
+
+    def test_energia_4_bfs_e_dfs(self):
+        for indice, (nome, _) in enumerate(ALGORITMOS_DE_BUSCA):
+            with self.subTest(algoritmo=nome):
+                resultado = resolver(mapa_com_energia(4), indice, ArvoreAVL())
+                self.assertEqual(resultado.caminho, list("ABDEF"))
+                self.assertEqual(resultado.custo, 4)
+
+    def test_energia_3_nao_tem_solucao(self):
+        for indice, (nome, _) in enumerate(ALGORITMOS_DE_BUSCA):
+            with self.subTest(algoritmo=nome):
+                resultado = resolver(mapa_com_energia(3), indice, ArvoreAVL())
+                self.assertIsNone(resultado.caminho)
+                self.assertEqual(resultado.estados_expandidos, 17)
+
+    def test_mapa_variante_sem_a_pista_seq(self):
+        for indice, (nome, _) in enumerate(ALGORITMOS_DE_BUSCA):
+            with self.subTest(algoritmo=nome):
+                resultado = resolver(mapa_sem_pista_seq(), indice, ArvoreAVL())
+                self.assertEqual(resultado.caminho, list("ABDHIF"))
+                self.assertEqual(resultado.custo, 5)
+
+    def test_todo_caminho_do_solver_e_aceito_por_aplicar(self):
+        mapas = [mapa_com_energia(6), mapa_com_energia(5), mapa_com_energia(4), mapa_sem_pista_seq()]
+        for mapa in mapas:
+            for indice, (nome, _) in enumerate(ALGORITMOS_DE_BUSCA):
+                with self.subTest(energia=mapa.energia_inicial, algoritmo=nome):
+                    resultado = resolver(mapa, indice, ArvoreAVL())
+                    final = percorrer_caminho(mapa, resultado.caminho)
+                    self.assertEqual(final.posicao, mapa.destino)
+                    self.assertEqual(mapa.energia_inicial - final.energia, resultado.custo)
+
+    def test_solver_nunca_aceita_caminho_que_viola_as_portas(self):
+        # O caminho mais curto em arestas, A-C-E-F, não pode aparecer.
+        for indice in range(len(ALGORITMOS_DE_BUSCA)):
+            resultado = resolver(carregar_mapa(), indice, ArvoreAVL())
+            self.assertNotEqual(resultado.caminho, list("ACEF"))
+            self.assertLess(resultado.caminho.index("D"), resultado.caminho.index("F"))
+
+
+class TestSolverEAVL(unittest.TestCase):
+
+    def test_avl_guarda_uma_chave_por_estado_expandido(self):
+        visitados = ArvoreAVL()
+        resultado = resolver(carregar_mapa(), BFS, visitados)
+        self.assertEqual(len(visitados), resultado.estados_expandidos)
+        self.assertEqual(len(set(resultado.ordem_visita)), resultado.estados_expandidos)
+
+    def test_repetidos_sao_barrados_e_contados(self):
+        resultado = resolver(carregar_mapa(), BFS, ArvoreAVL())
+        self.assertEqual(resultado.estados_repetidos, 9)
+        self.assertEqual(len(resultado.barrados), 9)
+        for chave_pai, chave in resultado.barrados:
+            self.assertIn(chave, resultado.arvore)
+            self.assertIn(chave_pai, resultado.arvore)
+
+    def test_sem_controle_de_visitados_o_solver_expande_mais(self):
+        for indice, (nome, _) in enumerate(ALGORITMOS_DE_BUSCA):
+            with self.subTest(algoritmo=nome):
+                com_avl = resolver(carregar_mapa(), indice, ArvoreAVL())
+                sem_controle = resolver(carregar_mapa(), indice, SemControle())
+                self.assertGreater(sem_controle.estados_expandidos, com_avl.estados_expandidos)
+                self.assertEqual(sem_controle.estados_repetidos, 0)
+                self.assertEqual(sem_controle.caminho, com_avl.caminho)
+
+    def test_espaco_de_estados_com_energia_6(self):
+        """66 estados alcançáveis; 42 distintos gerados pela BFS até achar o objetivo."""
+        mapa = carregar_mapa()
+        gerados = {estado_inicial(mapa).chave()}
+
+        def sucessores(estado):
+            proximos = []
+            for acao in acoes_validas(estado, mapa.grafo):
+                novo = aplicar(estado, acao, mapa.grafo)
+                gerados.add(novo.chave())
+                proximos.append((novo, 1))
+            return proximos
+
+        resultado = bfs(estado_inicial(mapa), lambda e: e.posicao == mapa.destino, sucessores, ArvoreAVL())
+        self.assertEqual(resultado.estados_expandidos, 25)
+        self.assertEqual(len(gerados), 42)
+
+        # Sem objetivo, a BFS só para quando esgota tudo o que é alcançável.
+        esgotada = bfs(estado_inicial(mapa), lambda e: False, sucessores, ArvoreAVL())
+        self.assertEqual(esgotada.estados_expandidos, 66)
+
+    def test_modo_manual_avisa_configuracao_repetida(self):
+        exploracao = ExploracaoDoMapa(carregar_mapa())
+        _, primeira_vez = exploracao.mover("B")
+        self.assertNotIn("já esteve", primeira_vez)
+        exploracao.desfazer()
+        _, segunda_vez = exploracao.mover("B")
+        self.assertIn("você já esteve nesta mesma configuração", segunda_vez)
+
+    def test_modo_manual_nao_confunde_mesma_posicao_com_energia_diferente(self):
+        exploracao = ExploracaoDoMapa(carregar_mapa())
+        exploracao.mover("C")
+        _, mensagem = exploracao.mover("A")     # A de novo, mas com energia 4
+        self.assertNotIn("já esteve", mensagem)
+
+    def test_reiniciar_mantem_a_memoria_de_configuracoes(self):
+        exploracao = ExploracaoDoMapa(carregar_mapa())
+        exploracao.mover("C")
+        exploracao.reiniciar()
+        _, mensagem = exploracao.mover("C")
+        self.assertIn("já esteve", mensagem)
 
 
 if __name__ == "__main__":

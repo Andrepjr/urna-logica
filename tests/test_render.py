@@ -1,14 +1,17 @@
 """Testes de interface/render.py: as funções devolvem texto, então dá para conferir sem terminal."""
 
+import dataclasses
 import unittest
 
 from dados.carregador import carregar_mapa, carregar_triagem
+from estruturas.avl import ArvoreAVL
 from estruturas.fila import Fila
 from estruturas.lista_ligada import ListaDupla
 from estruturas.pilha import Pilha
 from interface import render
 from jogo.fase1 import ordenar_lote, preparar_lote
 from jogo.fase2 import ACEITAR, DESCARTAR, RETER, Triagem
+from jogo.fase3 import resolver
 from jogo.progresso import Progresso
 from jogo.regras_mapa import Acao, aplicar, estado_inicial
 from modelo.estado import Estado
@@ -141,6 +144,43 @@ class TestMapa(unittest.TestCase):
     def test_trilha(self):
         self.assertEqual(render.desenhar_trilha(["A"]), "A")
         self.assertEqual(render.desenhar_trilha(["A", "B", "D"]), "A -> B -> D")
+
+
+class TestSolver(unittest.TestCase):
+
+    def test_rotulo_curto_da_chave(self):
+        self.assertEqual(render.rotulo_chave(("A", (), (), 6)), "A/6")
+        self.assertEqual(render.rotulo_chave(("D", ("AUT", "SEQ"), ("C-E",), 4)), "D/4+AUT+SEQ")
+
+    def test_ordem_de_visita_quebra_em_linhas(self):
+        chaves = [("A", (), (), energia) for energia in range(40)]
+        linhas = render.desenhar_ordem_visita(chaves).split("\n")
+        self.assertGreater(len(linhas), 1)
+        for linha in linhas:
+            self.assertLessEqual(len(linha), render.LARGURA)
+        self.assertEqual(" ".join(linhas).split(), [f"A/{energia}" for energia in range(40)])
+
+    def test_resultado_da_busca_mostra_caminho_e_contadores(self):
+        resultado = resolver(carregar_mapa(), 0, ArvoreAVL())
+        texto = render.desenhar_resultado_busca("BFS", resultado)
+        self.assertIn("Algoritmo: BFS", texto)
+        self.assertIn("Caminho: A -> B -> D -> E -> F   (custo 4 de energia)", texto)
+        self.assertIn("Estados expandidos: 25 | Repetidos barrados: 9", texto)
+        self.assertIn("A/6 B/5+SEQ C/5", texto)
+
+    def test_resultado_sem_caminho(self):
+        mapa = dataclasses.replace(carregar_mapa(), energia_inicial=3)
+        resultado = resolver(mapa, 0, ArvoreAVL())
+        self.assertIn("nenhum caminho válido encontrado", render.desenhar_resultado_busca("BFS", resultado))
+
+    def test_resumo_da_avl(self):
+        arvore = ArvoreAVL()
+        for chave in (10, 20, 30):
+            arvore.inserir(chave)
+        self.assertEqual(
+            render.desenhar_resumo_avl(arvore),
+            "AVL de visitados: 3 chaves | altura 2 | rotações LL 0, RR 1, LR 0, RL 0",
+        )
 
 
 if __name__ == "__main__":

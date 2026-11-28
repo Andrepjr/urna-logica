@@ -4,7 +4,9 @@ Este módulo e o `main.py` são os únicos lugares com `print` e `input`.
 As regras ficam em `jogo/`; aqui só se pergunta, chama e mostra.
 """
 
+from algoritmos.busca import SemControle
 from dados.carregador import carregar_mapa, carregar_triagem
+from estruturas.avl import ArvoreAVL
 from interface import render
 from jogo.fase1 import (
     ALGORITMOS,
@@ -14,7 +16,8 @@ from jogo.fase1 import (
     preparar_lote,
 )
 from jogo.fase2 import ACEITAR, DESCARTAR, RECUPERAR, RETER, Triagem
-from jogo.fase3 import ExploracaoDoMapa
+from jogo.fase3 import ALGORITMOS_DE_BUSCA, ExploracaoDoMapa, resolver
+from jogo.fase4 import CofreDosEstados
 from jogo.progresso import NOMES_DAS_FASES, Progresso
 
 ABERTURA_FASE1 = """\
@@ -48,6 +51,24 @@ Objetivo: sair da Central de Auditoria e chegar ao Centro de Validação. Regras
 - uma passagem com porta só abre para quem já coletou a pista indicada;
 - a pista é coletada ao entrar no local que a guarda."""
 
+ABERTURA_FASE4 = """\
+O sistema está explorando caminhos repetidos.
+Para não investigar a mesma configuração indefinidamente, precisamos
+reconhecer estados já visitados.
+O cofre só abre quando a memória do sistema estiver organizada.
+
+Um estado é formado por posição, pistas coletadas, portas liberadas e energia.
+Para cada par, diga se as duas configurações são o mesmo estado. Depois da
+resposta, as duas chaves são inseridas na árvore AVL do cofre: se forem o
+mesmo estado, a segunda é recusada como duplicata."""
+
+ABERTURA_RESOLVER = """\
+O solver procura sozinho um caminho da Central de Auditoria ao Centro de
+Validação, usando as mesmas regras do modo manual. Cada estado visitado
+entra em uma árvore AVL, que barra as configurações repetidas.
+- BFS (fila): explora por camadas e acha o caminho com menos movimentos.
+- DFS (pilha ou recursão): vai fundo primeiro e para na primeira solução."""
+
 INSTRUCOES = """\
 Você é Analista de Integridade de Dados da Comissão Independente de
 Verificação de Verídia, uma cidade fictícia. Uma falha de sincronização
@@ -79,7 +100,16 @@ Fase 3 - O Mapa das Seções
   movimento gasta 1 de energia. Algumas passagens têm porta e só abrem
   depois que você coleta a pista certa, entrando no local que a guarda.
   O caminho mais curto no desenho pode estar bloqueado. Dá para desfazer
-  movimentos e reiniciar a fase."""
+  movimentos e reiniciar a fase.
+
+Fase 4 - O Cofre dos Estados
+  O jogo mostra pares de configurações do mapa e pergunta se são o mesmo
+  estado. Um estado é posição, pistas, portas e energia; o caminho que
+  levou até ele não conta. Acerte os três pares para abrir o cofre.
+
+Resolver
+  No menu inicial, Resolver roda o solver no mapa da Fase 3 com BFS ou DFS
+  e mostra o caminho, o custo, os estados explorados e o tempo."""
 
 
 def ler_opcao(pergunta: str, validas: list[str]) -> str:
@@ -138,7 +168,7 @@ def mostrar_resultados(progresso: Progresso) -> None:
 
 def menu_jogar(progresso: Progresso) -> None:
     """Deixa o jogador escolher a fase que quer jogar."""
-    fases = [(1, jogar_fase1), (2, jogar_fase2), (3, jogar_fase3)]
+    fases = [(1, jogar_fase1), (2, jogar_fase2), (3, jogar_fase3), (4, jogar_fase4)]
     while True:
         print(render.titulo("Jogar"))
         print(render.cabecalho(progresso))
@@ -299,3 +329,95 @@ def jogar_fase3(progresso: Progresso) -> None:
             print(f"{mensagem[0].upper()}{mensagem[1:]}.")
             if moveu:
                 progresso.registrar(3, f"mover para {destino}")
+
+
+def jogar_fase4(progresso: Progresso) -> None:
+    """Tela da Fase 4: dizer se duas configurações são o mesmo estado."""
+    mapa = carregar_mapa()
+    print(render.titulo("Fase 4 - O Cofre dos Estados"))
+    print(ABERTURA_FASE4)
+    while True:
+        cofre = CofreDosEstados(mapa)
+        while not cofre.terminou():
+            par = cofre.par_atual()
+            print()
+            print(render.cabecalho(progresso))
+            print(f"Par {cofre.indice + 1} de {len(cofre.pares)}")
+            print(f"  Configuração 1: {par.primeira.descricao}")
+            print(f"    {render.desenhar_estado(par.primeira.estado)}")
+            print(f"  Configuração 2: {par.segunda.descricao}")
+            print(f"    {render.desenhar_estado(par.segunda.estado)}")
+            print("\nAs duas configurações são o mesmo estado?")
+            print("  1. Sim, é o mesmo estado")
+            print("  2. Não, são estados diferentes")
+            print("  0. Voltar")
+            opcao = ler_opcao("> ", ["1", "2", "0"])
+            if opcao == "0":
+                return
+            veredito = cofre.responder(opcao == "1")
+
+            print("Resposta certa." if veredito.acertou else "Resposta errada.")
+            conclusao = "o mesmo estado" if veredito.sao_iguais else "estados diferentes"
+            print(f"São {conclusao}: {veredito.explicacao}.")
+            print(f"  Chave 1: {par.primeira.estado.chave()}")
+            print(f"  Chave 2: {par.segunda.estado.chave()}")
+            print(f"  Inserção da chave 1 na AVL: {_texto_da_insercao(veredito.primeira_inserida)}")
+            print(f"  Inserção da chave 2 na AVL: {_texto_da_insercao(veredito.segunda_inserida)}")
+            print("Cofre (árvore AVL) depois das inserções:")
+            print(cofre.arvore.desenhar())
+            print(render.desenhar_resumo_avl(cofre.arvore))
+            progresso.registrar(4, f"par {cofre.indice}: resposta {'certa' if veredito.acertou else 'errada'}")
+            pausar()
+
+        if cofre.venceu():
+            print("\nOs três pares foram reconhecidos. O Cofre dos Estados está organizado!")
+            if progresso.conceder_selo(4):
+                print("Selo 4 conquistado!")
+            pausar()
+            return
+        print(f"\nVocê acertou {cofre.acertos} de {len(cofre.pares)} pares. O cofre continua fechado.")
+        print("  1. Reiniciar a fase")
+        print("  0. Voltar")
+        if ler_opcao("> ", ["1", "0"]) == "0":
+            return
+        progresso.registrar_reinicio(4)
+
+
+def resolver_mapa(progresso: Progresso) -> None:
+    """Tela do Resolver: roda o solver no mapa de Verídia e mostra as métricas."""
+    mapa = carregar_mapa()
+    print(render.titulo("Resolver - solver do Mapa das Seções"))
+    print(ABERTURA_RESOLVER)
+    while True:
+        print()
+        print(render.cabecalho(progresso))
+        print(f"Mapa: {mapa.nome} | início {mapa.inicio} | destino {mapa.destino}"
+              f" | energia {mapa.energia_inicial}")
+        for numero, (nome, _) in enumerate(ALGORITMOS_DE_BUSCA, start=1):
+            print(f"  {numero}. Resolver com {nome}")
+        print("  0. Voltar")
+        numeros = [str(numero) for numero in range(1, len(ALGORITMOS_DE_BUSCA) + 1)]
+        opcao = ler_opcao("> ", numeros + ["0"])
+        if opcao == "0":
+            return
+        indice = int(opcao) - 1
+        nome = ALGORITMOS_DE_BUSCA[indice][0]
+
+        visitados = ArvoreAVL()
+        resultado = resolver(mapa, indice, visitados)
+        print()
+        print(render.desenhar_resultado_busca(nome, resultado))
+        print(render.desenhar_resumo_avl(visitados))
+
+        sem_controle = resolver(mapa, indice, SemControle())
+        print(f"Sem o controle de visitados, a mesma busca expandiria "
+              f"{sem_controle.estados_expandidos} estados em vez de {resultado.estados_expandidos}.")
+        progresso.registrar(3, f"solver {nome}: {resultado.estados_expandidos} estados expandidos")
+        pausar()
+
+
+def _texto_da_insercao(inserida: bool) -> str:
+    """Descreve o que a AVL respondeu a uma inserção."""
+    if inserida:
+        return "aceita (chave nova)"
+    return "recusada (chave duplicada)"

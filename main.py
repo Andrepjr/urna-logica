@@ -24,15 +24,18 @@ def menu_principal(progresso: Progresso) -> None:
         print(render.titulo("URNA LÓGICA - O Enigma da Eleição de Verídia"))
         print(render.cabecalho(progresso))
         print("  1. Jogar")
-        print("  2. Instruções")
-        print("  3. Resultados")
+        print("  2. Resolver")
+        print("  3. Instruções")
+        print("  4. Resultados")
         print("  0. Sair")
-        opcao = menu.ler_opcao("> ", ["1", "2", "3", "0"])
+        opcao = menu.ler_opcao("> ", ["1", "2", "3", "4", "0"])
         if opcao == "1":
             menu.menu_jogar(progresso)
         elif opcao == "2":
-            menu.mostrar_instrucoes()
+            menu.resolver_mapa(progresso)
         elif opcao == "3":
+            menu.mostrar_instrucoes()
+        elif opcao == "4":
             menu.mostrar_resultados(progresso)
         else:
             print("Até a próxima auditoria.")

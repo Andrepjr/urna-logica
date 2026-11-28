@@ -155,3 +155,37 @@ Cada item diz o que foi decidido, por quê e como trocar. As duas primeiras fora
 
 - **O que:** os cenários da tabela da seção 7 que citam BFS e DFS (25, 18 e 17 estados expandidos) são testados no Incremento 6.
 - **Por quê:** a seção 11 coloca "AVL e solver" no Incremento 6. Aqui ficaram os cenários que dependem só das regras, e o total de 66 estados alcançáveis foi conferido em `test_regras.py`.
+
+### D28. `ArvoreAVL.inserir` busca antes de inserir
+
+- **O que:** `inserir` chama `buscar`; só se a chave não existe é que desce de novo para inserir.
+- **Por quê:** separa "já existe?" de "onde entra?" e deixa `_inserir` sem tratar duplicata. São duas descidas de O(log n) em vez de uma.
+- **Alternativa:** uma descida só, com uma variável avisando que a chave era repetida.
+
+### D29. Convenções da AVL
+
+- **O que:** altura da árvore vazia = 0 e da folha = 1; FB = altura esquerda − altura direita; `rotacoes["RR"]` conta o caso direita-direita (corrigido com rotação simples à esquerda), `"LL"` o caso esquerda-esquerda, `"LR"` e `"RL"` as duplas. Uma rotação dupla soma 1 no seu caso, não 2 rotações simples.
+- **Por quê:** é a nomenclatura da tabela da seção 8 da arquitetura. Com altura vazia = 0, o limite 1,44·log₂(n + 2) da seção 10 vale a partir de n = 1.
+
+### D30. `SemControle` em `algoritmos/busca.py`
+
+- **O que:** classe com `inserir` que sempre devolve `True`, passada no lugar da AVL.
+- **Por quê:** a seção 8 pede rodar o solver "com e sem o controle de visitados" para mostrar a diferença em estados expandidos. Assim a comparação usa exatamente o mesmo código de busca.
+- **Cuidado:** sem controle, um mesmo estado pode ser expandido várias vezes, então `ordem_visita` tem repetições e `arvore` guarda só o último pai de cada chave.
+
+### D31. O modo manual mantém a memória de configurações ao reiniciar
+
+- **O que:** a AVL de `ExploracaoDoMapa` não é esvaziada por desfazer nem por reiniciar a fase; só some quando o jogador sai da fase.
+- **Por quê:** como a energia só diminui, dentro de uma única tentativa é impossível repetir uma configuração. O aviso "você já esteve nesta mesma configuração" só tem como aparecer depois de um desfazer ou de um reinício.
+- **Como trocar:** recriar `self.visitados` dentro de `reiniciar`.
+
+### D32. Pares da Fase 4
+
+- **O que:** as trilhas dos pares ficam em constantes de `jogo/fase4.py` e valem para o mapa de Verídia. O par 2 usa A-C-A para chegar em A com energia 4 **sem pistas**, isolando o efeito da energia. Todas as chaves vão para uma única AVL, mostrada depois de cada resposta.
+- **Por quê:** a configuração "em D sem a pista AUT" não pode ser alcançada andando (entrar em D sempre coleta AUT), então ela é montada retirando a pista do estado de A-B-D. As trilhas são as perguntas da fase; as respostas vêm da comparação das chaves.
+- **Limite:** se o mapa do JSON mudar a ponto de alguma trilha deixar de ser válida, `montar_pares` levanta `MovimentoInvalidoError`.
+
+### D33. O solver não concede selo
+
+- **O que:** a entrada Resolver mostra o resultado mas não dá o Selo 3.
+- **Por quê:** o selo é do jogador que percorre o mapa. Na Fase 5 o jogador pode pedir o caminho ao solver, como a seção 9 prevê.

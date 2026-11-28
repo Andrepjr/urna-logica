@@ -6,6 +6,8 @@ Só são usados caracteres simples, para o desenho sair igual em qualquer termin
 
 from typing import Any, Callable, Iterable
 
+from algoritmos.busca import ResultadoBusca
+from estruturas.avl import ArvoreAVL
 from jogo.fase1 import ResultadoOrdenacao
 from jogo.fase2 import Triagem
 from jogo.progresso import NOMES_DAS_FASES, TOTAL_DE_FASES, Progresso
@@ -174,6 +176,55 @@ def desenhar_estado(estado: Estado) -> str:
 def desenhar_trilha(caminho: list[str]) -> str:
     """Caminho percorrido: "A -> B -> D"."""
     return " -> ".join(caminho)
+
+
+def rotulo_chave(chave: tuple) -> str:
+    """Forma curta de uma chave de estado: "D/4+AUT+SEQ" (posição/energia+pistas)."""
+    posicao, pistas, _, energia = chave
+    texto = f"{posicao}/{energia}"
+    for pista in pistas:
+        texto += f"+{pista}"
+    return texto
+
+
+def desenhar_ordem_visita(chaves: list[tuple]) -> str:
+    """Ordem em que os estados foram expandidos, quebrada em linhas de até LARGURA colunas."""
+    linhas = []
+    linha = " "
+    for chave in chaves:
+        rotulo = rotulo_chave(chave)
+        if len(linha) + 1 + len(rotulo) > LARGURA:
+            linhas.append(linha)
+            linha = " "
+        linha += " " + rotulo
+    linhas.append(linha)
+    return "\n".join(linhas)
+
+
+def desenhar_resultado_busca(algoritmo: str, resultado: ResultadoBusca) -> str:
+    """Relato de uma execução do solver: caminho, custo, contadores, tempo e ordem de visita."""
+    if resultado.caminho is None:
+        texto_caminho = "nenhum caminho válido encontrado"
+    else:
+        texto_caminho = f"{desenhar_trilha(resultado.caminho)}   (custo {resultado.custo} de energia)"
+    return "\n".join([
+        f"Algoritmo: {algoritmo}",
+        f"Caminho: {texto_caminho}",
+        f"Estados expandidos: {resultado.estados_expandidos} | "
+        f"Repetidos barrados: {resultado.estados_repetidos} | "
+        f"Maior fronteira: {resultado.max_fronteira} | Tempo: {resultado.tempo_ms:.3f} ms",
+        "Ordem de visita (posição/energia+pistas):",
+        desenhar_ordem_visita(resultado.ordem_visita),
+    ])
+
+
+def desenhar_resumo_avl(arvore: ArvoreAVL) -> str:
+    """Uma linha com tamanho, altura e contagem de rotações da AVL."""
+    rotacoes = arvore.rotacoes
+    return (
+        f"AVL de visitados: {len(arvore)} chaves | altura {arvore.altura()} | rotações "
+        f"LL {rotacoes['LL']}, RR {rotacoes['RR']}, LR {rotacoes['LR']}, RL {rotacoes['RL']}"
+    )
 
 
 def _caixas(itens: Iterable, formatar: Callable[[Any], str]) -> list[str]:

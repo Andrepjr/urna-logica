@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass
 
-from estruturas.lista_ligada import ListaDupla
 from modelo.grafo import Grafo
 
 
@@ -14,23 +13,6 @@ class Local:
 
     def chave(self) -> tuple:
         return (self.posicao,)
-
-
-class VisitadosEmLista:
-    """Controle de visitados provisório, sobre a ListaDupla própria.
-
-    Serve enquanto a AVL não existe (ela chega no Incremento 6). Tem o
-    mesmo método que a busca usa: inserir(chave) devolve False se já havia.
-    """
-
-    def __init__(self) -> None:
-        self._chaves = ListaDupla()
-
-    def inserir(self, chave: tuple) -> bool:
-        if self._chaves.buscar(chave) != -1:
-            return False
-        self._chaves.inserir_fim(chave)
-        return True
 
 
 def sucessores_do_grafo(grafo: Grafo):

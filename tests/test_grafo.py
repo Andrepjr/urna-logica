@@ -3,8 +3,9 @@
 import unittest
 
 from algoritmos.busca import bfs, dfs_recursiva
+from estruturas.avl import ArvoreAVL
 from modelo.grafo import Aresta, Grafo
-from tests.apoio_busca import Local, VisitadosEmLista, montar_grafo, objetivo, sucessores_do_grafo
+from tests.apoio_busca import Local, montar_grafo, objetivo, sucessores_do_grafo
 
 
 def destinos(grafo: Grafo, vertice: str) -> list[str]:
@@ -92,7 +93,7 @@ class TestGrafoComBusca(unittest.TestCase):
 
     def test_destino_inalcancavel(self):
         grafo = montar_grafo("ABCZ", ["A-B", "B-C"])
-        resultado = bfs(Local("A"), objetivo("Z"), sucessores_do_grafo(grafo), VisitadosEmLista())
+        resultado = bfs(Local("A"), objetivo("Z"), sucessores_do_grafo(grafo), ArvoreAVL())
         self.assertIsNone(resultado.caminho)
         self.assertEqual(resultado.estados_expandidos, 3)
 
@@ -100,7 +101,7 @@ class TestGrafoComBusca(unittest.TestCase):
         grafo = montar_grafo("ABCD", ["A-B", "B-C", "C-A", "C-D"])
         for busca in (bfs, dfs_recursiva):
             with self.subTest(busca=busca.__name__):
-                resultado = busca(Local("A"), objetivo("D"), sucessores_do_grafo(grafo), VisitadosEmLista())
+                resultado = busca(Local("A"), objetivo("D"), sucessores_do_grafo(grafo), ArvoreAVL())
                 self.assertEqual(resultado.caminho[0], "A")
                 self.assertEqual(resultado.caminho[-1], "D")
                 self.assertLessEqual(resultado.estados_expandidos, 4)
@@ -108,11 +109,11 @@ class TestGrafoComBusca(unittest.TestCase):
     def test_caminhos_alternativos(self):
         # De A a D há dois caminhos: A-B-D (2 arestas) e A-C-E-D (3 arestas).
         grafo = montar_grafo("ABCDE", ["A-B", "B-D", "A-C", "C-E", "E-D"])
-        largura = bfs(Local("A"), objetivo("D"), sucessores_do_grafo(grafo), VisitadosEmLista())
+        largura = bfs(Local("A"), objetivo("D"), sucessores_do_grafo(grafo), ArvoreAVL())
         self.assertEqual(largura.caminho, ["A", "B", "D"])
         # Sem a ligação B-D, sobra só o caminho longo.
         grafo = montar_grafo("ABCDE", ["A-B", "A-C", "C-E", "E-D"])
-        largura = bfs(Local("A"), objetivo("D"), sucessores_do_grafo(grafo), VisitadosEmLista())
+        largura = bfs(Local("A"), objetivo("D"), sucessores_do_grafo(grafo), ArvoreAVL())
         self.assertEqual(largura.caminho, ["A", "C", "E", "D"])
 
 
