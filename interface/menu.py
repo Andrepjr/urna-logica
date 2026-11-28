@@ -4,7 +4,7 @@ Este módulo e o `main.py` são os únicos lugares com `print` e `input`.
 As regras ficam em `jogo/`; aqui só se pergunta, chama e mostra.
 """
 
-from dados.carregador import carregar_triagem
+from dados.carregador import carregar_mapa, carregar_triagem
 from interface import render
 from jogo.fase1 import (
     ALGORITMOS,
@@ -14,6 +14,7 @@ from jogo.fase1 import (
     preparar_lote,
 )
 from jogo.fase2 import ACEITAR, DESCARTAR, RECUPERAR, RETER, Triagem
+from jogo.fase3 import ExploracaoDoMapa
 from jogo.progresso import NOMES_DAS_FASES, Progresso
 
 ABERTURA_FASE1 = """\
@@ -36,6 +37,16 @@ na lista de custódia. Regras:
 - a pilha de retenção guarda no máximo 2 evidências, e só o topo sai;
 - só evidência DIVERGENTE pode ser descartada;
 - a fila entrega sempre a evidência da frente."""
+
+ABERTURA_FASE3 = """\
+As evidências estão organizadas, mas a trilha entre os locais foi fragmentada.
+Há caminhos alternativos, conexões interrompidas e passagens que dependem de
+pistas já coletadas. Reconstrua a rota sem se perder no mapa.
+
+Objetivo: sair da Central de Auditoria e chegar ao Centro de Validação. Regras:
+- cada movimento gasta 1 de energia, e ela não se recupera;
+- uma passagem com porta só abre para quem já coletou a pista indicada;
+- a pista é coletada ao entrar no local que a guarda."""
 
 INSTRUCOES = """\
 Você é Analista de Integridade de Dados da Comissão Independente de
@@ -61,13 +72,20 @@ Fase 2 - A Central de Triagem
   lista de custódia em ordem crescente de lacre. Você pode consultar a
   frente da fila, aceitar, reter em uma pilha de 2 lugares, recuperar o
   topo da pilha e descartar as DIVERGENTES. Toda ação válida pode ser
-  desfeita. Uma jogada recusada não altera nada e o jogo diz o motivo."""
+  desfeita. Uma jogada recusada não altera nada e o jogo diz o motivo.
+
+Fase 3 - O Mapa das Seções
+  Saia da Central de Auditoria e chegue ao Centro de Validação. Cada
+  movimento gasta 1 de energia. Algumas passagens têm porta e só abrem
+  depois que você coleta a pista certa, entrando no local que a guarda.
+  O caminho mais curto no desenho pode estar bloqueado. Dá para desfazer
+  movimentos e reiniciar a fase."""
 
 
 def ler_opcao(pergunta: str, validas: list[str]) -> str:
-    """Pergunta até receber uma das opções válidas e a devolve."""
+    """Pergunta até receber uma das opções válidas (em minúsculas) e a devolve."""
     while True:
-        resposta = input(pergunta).strip()
+        resposta = input(pergunta).strip().lower()
         if resposta in validas:
             return resposta
         print(f"Opção inválida. Digite uma destas: {', '.join(validas)}.")
@@ -120,7 +138,7 @@ def mostrar_resultados(progresso: Progresso) -> None:
 
 def menu_jogar(progresso: Progresso) -> None:
     """Deixa o jogador escolher a fase que quer jogar."""
-    fases = [(1, jogar_fase1), (2, jogar_fase2)]
+    fases = [(1, jogar_fase1), (2, jogar_fase2), (3, jogar_fase3)]
     while True:
         print(render.titulo("Jogar"))
         print(render.cabecalho(progresso))
@@ -229,3 +247,55 @@ def jogar_fase2(progresso: Progresso) -> None:
                 progresso.registrar(2, f"{acoes[opcao]} {triagem.historico.topo().evidencia.codigo}")
             else:
                 print(f"Movimento recusado: {mensagem}.")
+
+
+def jogar_fase3(progresso: Progresso) -> None:
+    """Tela da Fase 3: andar pelo mapa, um movimento por vez."""
+    mapa = carregar_mapa()
+    exploracao = ExploracaoDoMapa(mapa)
+    print(render.titulo("Fase 3 - O Mapa das Seções"))
+    print(ABERTURA_FASE3)
+    while True:
+        print()
+        print(render.cabecalho(progresso))
+        print(render.desenhar_mapa(mapa, exploracao.estado))
+        print(render.desenhar_estado(exploracao.estado))
+        print("Trilha: " + render.desenhar_trilha(exploracao.caminho()))
+        if exploracao.chegou():
+            print(f"\nVocê chegou ao {mapa.grafo.nome(mapa.destino)} com as pistas exigidas.")
+            print(f"Caminho de auditoria reconstruído com {exploracao.custo()} de energia.")
+            if progresso.conceder_selo(3):
+                print("Selo 3 conquistado!")
+            pausar()
+            return
+        if exploracao.sem_saida():
+            print("\nSem movimentos possíveis a partir daqui.")
+            print("Use Desfazer (d) para voltar um movimento ou Reiniciar (r).")
+
+        vizinhos = mapa.grafo.vizinhos(exploracao.estado.posicao)
+        print("\nPara onde ir?")
+        for numero, aresta in enumerate(vizinhos, start=1):
+            porta = f"  (porta {aresta.porta})" if aresta.porta is not None else ""
+            print(f"  {numero}. {aresta.destino} - {mapa.grafo.nome(aresta.destino)}{porta}")
+        print("  d. Desfazer o último movimento")
+        print("  r. Reiniciar a fase")
+        print("  0. Voltar")
+        numeros = [str(numero) for numero in range(1, len(vizinhos) + 1)]
+        opcao = ler_opcao("> ", numeros + ["d", "r", "0"])
+        if opcao == "0":
+            return
+        if opcao == "d":
+            desfez, mensagem = exploracao.desfazer()
+            print(f"{mensagem[0].upper()}{mensagem[1:]}.")
+            if desfez:
+                progresso.registrar(3, mensagem)
+        elif opcao == "r":
+            exploracao.reiniciar()
+            progresso.registrar_reinicio(3)
+            print("Fase reiniciada: você voltou ao início com a energia cheia.")
+        else:
+            destino = vizinhos[int(opcao) - 1].destino
+            moveu, mensagem = exploracao.mover(destino)
+            print(f"{mensagem[0].upper()}{mensagem[1:]}.")
+            if moveu:
+                progresso.registrar(3, f"mover para {destino}")

@@ -2,7 +2,7 @@
 
 import unittest
 
-from dados.carregador import carregar_triagem
+from dados.carregador import carregar_mapa, carregar_triagem
 from estruturas.fila import Fila
 from estruturas.lista_ligada import ListaDupla
 from estruturas.pilha import Pilha
@@ -10,6 +10,8 @@ from interface import render
 from jogo.fase1 import ordenar_lote, preparar_lote
 from jogo.fase2 import ACEITAR, DESCARTAR, RETER, Triagem
 from jogo.progresso import Progresso
+from jogo.regras_mapa import Acao, aplicar, estado_inicial
+from modelo.estado import Estado
 from modelo.evidencia import CONFERIDA, DIVERGENTE, Evidencia
 from modelo.registro import Registro
 
@@ -100,6 +102,45 @@ class TestTelas(unittest.TestCase):
         self.assertIn("selo conquistado", linhas[0])
         self.assertIn("sem selo", linhas[1])
         self.assertIn("reinícios: 1", linhas[1])
+
+
+class TestMapa(unittest.TestCase):
+
+    def setUp(self):
+        self.mapa = carregar_mapa()
+        self.inicial = estado_inicial(self.mapa)
+
+    def test_mapa_lista_os_nove_locais_com_marcas(self):
+        linhas = render.desenhar_mapa(self.mapa, self.inicial).split("\n")
+        self.assertEqual(len(linhas), 10)
+        self.assertTrue(linhas[1].startswith(" > A  Central de Auditoria"))
+        self.assertIn("liga com: B, C", linhas[1])
+        self.assertTrue(linhas[6].startswith(" * F  Centro de Validação"))
+        self.assertIn("E (porta SEQ)", linhas[3])
+
+    def test_mapa_mostra_onde_ha_pista_e_quando_foi_coletada(self):
+        antes = render.desenhar_mapa(self.mapa, self.inicial)
+        self.assertIn("[guarda a pista SEQ]", antes)
+        em_b = aplicar(self.inicial, Acao("B"), self.mapa.grafo)
+        depois = render.desenhar_mapa(self.mapa, em_b)
+        self.assertIn("[pista SEQ: coletada]", depois)
+        self.assertIn("[guarda a pista AUT]", depois)
+        self.assertIn(" > B  Arquivo Norte", depois)
+
+    def test_estado_mostra_os_quatro_campos(self):
+        self.assertEqual(
+            render.desenhar_estado(self.inicial),
+            "Posição: A | Energia: 6 | Pistas: nenhuma | Portas liberadas: nenhuma",
+        )
+        estado = Estado("D", frozenset({"SEQ", "AUT"}), frozenset({"D-E", "C-E"}), 4)
+        self.assertEqual(
+            render.desenhar_estado(estado),
+            "Posição: D | Energia: 4 | Pistas: AUT, SEQ | Portas liberadas: C-E, D-E",
+        )
+
+    def test_trilha(self):
+        self.assertEqual(render.desenhar_trilha(["A"]), "A")
+        self.assertEqual(render.desenhar_trilha(["A", "B", "D"]), "A -> B -> D")
 
 
 if __name__ == "__main__":

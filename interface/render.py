@@ -9,7 +9,9 @@ from typing import Any, Callable, Iterable
 from jogo.fase1 import ResultadoOrdenacao
 from jogo.fase2 import Triagem
 from jogo.progresso import NOMES_DAS_FASES, TOTAL_DE_FASES, Progresso
+from modelo.estado import Estado
 from modelo.evidencia import CONFERIDA, Evidencia
+from modelo.grafo import Mapa
 from modelo.registro import Registro
 
 LARGURA = 74
@@ -122,6 +124,56 @@ def desenhar_triagem(triagem: Triagem) -> str:
         f"  Descarte:             {desenhar_lista(triagem.descarte, detalhe_evidencia)}",
         f"  Histórico de ações:   {texto_historico}",
     ])
+
+
+def desenhar_mapa(mapa: Mapa, estado: Estado) -> str:
+    """Lista cada local do mapa com suas conexões, portas e pistas.
+
+    ">" marca onde o jogador está e "*" marca o destino.
+    """
+    grafo = mapa.grafo
+    linhas = [f"{mapa.nome}   (> você está aqui, * destino)"]
+    for vertice in grafo.vertices():
+        if vertice == estado.posicao:
+            marca = ">"
+        elif vertice == mapa.destino:
+            marca = "*"
+        else:
+            marca = " "
+        conexoes = []
+        for aresta in grafo.vizinhos(vertice):
+            if aresta.porta is None:
+                conexoes.append(aresta.destino)
+            else:
+                conexoes.append(f"{aresta.destino} (porta {aresta.porta})")
+        pista = grafo.pista(vertice)
+        if pista is None:
+            nota = ""
+        elif pista in estado.pistas:
+            nota = f"   [pista {pista}: coletada]"
+        else:
+            nota = f"   [guarda a pista {pista}]"
+        linhas.append(
+            f" {marca} {vertice}  {grafo.nome(vertice):<21} liga com: {', '.join(conexoes)}{nota}"
+        )
+    return "\n".join(linhas)
+
+
+def desenhar_estado(estado: Estado) -> str:
+    """Uma linha com os quatro campos do estado: posição, energia, pistas e portas."""
+    # A chave canônica já traz pistas e portas em ordem alfabética.
+    _, pistas, portas, _ = estado.chave()
+    texto_pistas = ", ".join(pistas) if pistas else "nenhuma"
+    texto_portas = ", ".join(portas) if portas else "nenhuma"
+    return (
+        f"Posição: {estado.posicao} | Energia: {estado.energia} | "
+        f"Pistas: {texto_pistas} | Portas liberadas: {texto_portas}"
+    )
+
+
+def desenhar_trilha(caminho: list[str]) -> str:
+    """Caminho percorrido: "A -> B -> D"."""
+    return " -> ".join(caminho)
 
 
 def _caixas(itens: Iterable, formatar: Callable[[Any], str]) -> list[str]:

@@ -122,3 +122,36 @@ Cada item diz o que foi decidido, por quê e como trocar. As duas primeiras fora
 
 - **O que:** só grafo não dirigido; aresta repetida é ignorada (vale a primeira); laço no próprio vértice e vértice desconhecido levantam `ValueError`.
 - **Por quê:** a seção 7 da arquitetura decide por grafo não dirigido, e a seção 10 pede que aresta duplicada não gere vizinho repetido.
+
+### D22. `Acao` do mapa tem só o destino; `aplicar` recusa levantando exceção
+
+- **O que:** em `jogo/regras_mapa.py`, `Acao(destino)` não carrega custo, e `aplicar` levanta `MovimentoInvalidoError` com o motivo quando o movimento é inválido.
+- **Por quê:** o custo verdadeiro é o da aresta no grafo; repetir o valor na ação criaria dois lugares para a mesma informação. A arquitetura diz que `aplicar` "recusa com mensagem" e devolve um `Estado`, então a recusa precisa sair por exceção. O modo manual captura a exceção e mostra o texto.
+- **Nome repetido:** existem duas classes `Acao`, uma em `jogo/fase2.py` (tipo e evidência) e outra em `jogo/regras_mapa.py` (destino), como na arquitetura. Se a coincidência incomodar, dá para renomear uma delas.
+
+### D23. Formato de `portas` no estado
+
+- **O que:** cada porta liberada é o nome da aresta, com os dois vértices em ordem alfabética: `"C-E"`, `"D-E"`, `"E-F"`, `"F-I"`.
+- **Por quê:** a arquitetura define `portas: frozenset[str]` mas não o conteúdo. O nome da aresta deixa a tela legível ("Portas liberadas: C-E, D-E").
+- **Observação:** quem decide se a passagem abre é `estado.pistas` (regra R3.1); `portas` é consequência das pistas, como a própria seção 7 diz.
+
+### D24. Ordem das verificações em `explicar_bloqueio`
+
+- **O que:** destino existe → há aresta → energia cobre o custo → pista da porta coletada.
+- **Por quê:** é a ordem da regra R3.1. Com energia zero diante de uma porta fechada, a mensagem é "energia insuficiente".
+
+### D25. O estado inicial não coleta pista
+
+- **O que:** `estado_inicial` começa sem pistas mesmo que o vértice de início guarde uma.
+- **Por quê:** a regra R3.2 fala em coletar "ao entrar" no vértice. No mapa de Verídia o início não tem pista, então não faz diferença; vale como regra para mapas gerados.
+
+### D26. A tela da Fase 3 mostra onde estão as pistas
+
+- **O que:** o mapa desenhado indica quais locais guardam pista e quais passagens têm porta.
+- **Por quê:** o desafio é planejar a rota com as restrições à vista, não adivinhar onde as pistas estão. A narrativa do enunciado também diz quais unidades guardam pistas.
+- **Como trocar:** em `render.desenhar_mapa`, omitir a nota `[guarda a pista ...]` enquanto a pista não foi coletada.
+
+### D27. Cenários com solver ficam para o Incremento 6
+
+- **O que:** os cenários da tabela da seção 7 que citam BFS e DFS (25, 18 e 17 estados expandidos) são testados no Incremento 6.
+- **Por quê:** a seção 11 coloca "AVL e solver" no Incremento 6. Aqui ficaram os cenários que dependem só das regras, e o total de 66 estados alcançáveis foi conferido em `test_regras.py`.

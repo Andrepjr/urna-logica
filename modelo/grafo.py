@@ -21,11 +21,18 @@ class Grafo:
 
     def __init__(self) -> None:
         self._adjacencia: dict[str, list[Aresta]] = {}
+        self._nomes: dict[str, str] = {}
+        self._pistas: dict[str, str | None] = {}
 
-    def adicionar_vertice(self, vertice: str) -> None:
-        """Cria o vértice, ainda sem vizinhos. Se já existe, não faz nada. O(1)."""
+    def adicionar_vertice(self, vertice: str, nome: str = "", pista: str | None = None) -> None:
+        """Cria o vértice, ainda sem vizinhos, com seu nome e a pista que guarda. O(1).
+
+        Se o vértice já existe, não faz nada.
+        """
         if vertice not in self._adjacencia:
             self._adjacencia[vertice] = []
+            self._nomes[vertice] = nome
+            self._pistas[vertice] = pista
 
     def adicionar_aresta(self, origem: str, destino: str, custo: int = 1,
                          porta: str | None = None) -> None:
@@ -64,6 +71,16 @@ class Grafo:
                 return aresta
         return None
 
+    def nome(self, vertice: str) -> str:
+        """Devolve o nome do local representado pelo vértice. O(1)."""
+        self._exigir_vertice(vertice)
+        return self._nomes[vertice]
+
+    def pista(self, vertice: str) -> str | None:
+        """Devolve a pista guardada no vértice, ou None se não há. O(1)."""
+        self._exigir_vertice(vertice)
+        return self._pistas[vertice]
+
     def total_de_arestas(self) -> int:
         """Quantidade de ligações. O(V), somando os graus e dividindo por 2."""
         soma_dos_graus = 0
@@ -82,3 +99,14 @@ class Grafo:
         while posicao < len(arestas) and arestas[posicao].destino < nova.destino:
             posicao += 1
         arestas.insert(posicao, nova)
+
+
+@dataclass(frozen=True)
+class Mapa:
+    """Um cenário da Fase 3: o grafo e os dados de partida do percurso."""
+
+    nome: str
+    grafo: Grafo
+    inicio: str
+    destino: str
+    energia_inicial: int
