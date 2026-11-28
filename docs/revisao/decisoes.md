@@ -12,7 +12,10 @@ Cada item diz o que foi decidido, por quê e como trocar. As duas primeiras fora
 
 ### D2. Desfazer da triagem: reexecução do histórico
 
-- Registrada no Incremento 3, quando o desfazer é implementado.
+- **O que:** `Triagem.desfazer` em `jogo/fase2.py` tira a última ação do histórico, remonta as estruturas no estado inicial e reaplica as ações restantes, da mais antiga para a mais nova.
+- **Por quê:** a ação inversa de "aceitar" ou "reter" exigiria devolver um item à **frente** da fila, operação que quebra o contrato FIFO da `Fila`. A reexecução usa só `enqueue`, `dequeue`, `push` e `pop`.
+- **Custo:** O(n) por desfazer, com n = tamanho do histórico (no máximo 7 ações na solução).
+- **Como trocar:** reescrever só `desfazer`; `executar` e os validadores não mudam.
 
 ## Tomadas na execução (revisar)
 
@@ -49,3 +52,46 @@ Cada item diz o que foi decidido, por quê e como trocar. As duas primeiras fora
 
 - **O que:** o Incremento 1, já validado, foi para um commit próprio antes do Incremento 2. Todos os commits estão na branch `master`, sem push.
 - **Por quê:** manter um commit por incremento, como pedido.
+
+### D9. Módulo `dados/carregador.py`, que não está na lista da arquitetura
+
+- **O que:** a leitura de `dados/triagem.json` (e, no Incremento 5, de `dados/mapa_veridia.json`) fica em `dados/carregador.py`.
+- **Por quê:** a arquitetura lista os JSON mas não diz qual módulo os lê. `dados/gerador.py` é para dados gerados por seed; colocar leitura de arquivo em `modelo/` ou em `jogo/` misturaria papéis.
+- **Como trocar:** mover as funções para o módulo preferido; só os `import` mudam.
+
+### D10. `preparar_lote` reembaralha até os critérios incompletos falharem
+
+- **O que:** em `jogo/fase1.py`, depois de embaralhar, o lote é testado com os 3 critérios incompletos × 3 algoritmos. Se algum deixaria o lote em ordem, embaralha de novo com o mesmo `random.Random`.
+- **Por quê:** a seção 5 da arquitetura pede que "os critérios 1 a 3 realmente falhem". Só garantir os pares de empate não basta: com um algoritmo estável, "zona e seção" passaria por sorte sempre que os empatados já chegassem em ordem de horário (metade das vezes com um par só).
+- **Efeito:** o selo continua dependendo apenas de R1.1 e R1.2; nenhum teste do tipo "escolheu a opção 4" existe no código. A reprodutibilidade por seed é mantida.
+- **Alternativa:** aceitar a sorte e deixar o selo sair às vezes com o critério 3.
+
+### D11. Fases liberadas desde o início
+
+- **O que:** o menu Jogar deixa escolher qualquer fase disponível, sem exigir o selo da anterior.
+- **Por quê:** a arquitetura não fala em bloqueio, e a professora precisa conseguir jogar qualquer fase na demonstração. O Cofre de Verificação continua exigindo os cinco selos (`Progresso.cofre_aberto`).
+
+### D12. `pode_reter` recebe a capacidade como terceiro parâmetro
+
+- **O que:** `pode_reter(pilha, evidencia, capacidade)`.
+- **Por quê:** a arquitetura mostra `pode_reter(pilha, e)` com o limite 2 no texto, mas o limite está em `dados/triagem.json` (`capacidade_pilha_retencao`). Passar por parâmetro evita um 2 fixo nas regras.
+
+### D13. A fila mostra só os códigos; "Consultar" revela status e lacre
+
+- **O que:** na tela da Fase 2 as evidências da fila aparecem como `[E1]`; status e lacre só aparecem ao consultar a frente ou depois que a evidência sai da fila.
+- **Por quê:** dá função à ação "Consultar" e faz o desfazer ser usado de verdade. As regras em si não dependem disso.
+- **Como trocar:** em `render.desenhar_triagem`, usar `detalhe_evidencia` também na fila.
+
+### D14. Métodos e testes além do que a arquitetura lista
+
+- **Métodos:** `Triagem.validar`, `acoes_possiveis`, `sem_saida` e `retrato`. Os três primeiros implementam o aviso de beco pedido na seção 6; `retrato` serve para exibir e comparar estados.
+- **Testes:** `test_fase1.py`, `test_progresso.py` e `test_render.py` não estão na tabela da seção 10, mas seguem a convenção de um arquivo de teste por módulo. `test_triagem.py` também confere os números 48, 11 e 7.
+
+### D15. Telas em `interface/menu.py`; entradas de menu só quando funcionam
+
+- **O que:** os laços de cada fase ficam em `interface/menu.py`; `render.py` só devolve texto; `main.py` tem o menu inicial. A entrada "Resolver" entra no menu no Incremento 6, junto com o solver.
+- **Por quê:** `print` e `input` só podem existir em `interface/` e `main.py`, e a regra de não deixar código morto impede uma entrada de menu sem função.
+
+### D16. Seed padrão 2042
+
+- **O que:** o jogo pergunta a seed ao abrir; Enter usa 2042, o ano da narrativa.
