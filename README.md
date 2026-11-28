@@ -35,6 +35,7 @@ Grava em `metricas/resultados/` os arquivos `ordenacao.csv`, `busca.csv`, `avl.c
 - `docs/enunciado.pdf`: enunciado original do EP.
 - `docs/arquitetura.md`: arquitetura, assinaturas, regras de cada fase e plano de testes.
 - `docs/log_iag.md`: registro do uso de IA generativa.
+- `docs/estudo/guia-de-estudo.md`: guia de estudo do código, em linguagem simples, com exemplos passo a passo e perguntas com resposta.
 - `docs/prompts/`: prompts usados em cada incremento.
 - `docs/revisao/`: material de revisão de cada incremento (saída dos testes, explicações, perguntas de verificação, decisões e pendências). Comece por `docs/revisao/RESUMO.md`.
 
