@@ -5,9 +5,13 @@ import os
 import sys
 import unittest
 
+from dados.carregador import carregar_mapa, carregar_triagem
+from estruturas.avl import ArvoreAVL
 from interface_web import narracao
-from interface_web.gravador import RAIZ_DO_PROJETO, caminho_relativo, gravar
+from interface_web.gravador import RAIZ_DO_PROJETO, caminho_relativo, gravar, passo_manual
 from jogo.fase1 import chave_auditoria, ordenar_lote, preparar_lote
+from jogo.fase2 import ACEITAR, RECUPERAR, RETER, Triagem
+from jogo.fase3 import ExploracaoDoMapa, resolver
 
 CRITERIO_COMPLETO = 3
 BUBBLE, MERGE, QUICK = 0, 1, 2
@@ -147,6 +151,146 @@ class TestLigaEDesliga(unittest.TestCase):
         self.assertIsNone(caminho_relativo(os.path.join(RAIZ_DO_PROJETO, "interface", "menu.py")))
         self.assertIsNone(caminho_relativo(os.path.join(RAIZ_DO_PROJETO, "main.py")))
         self.assertIsNone(caminho_relativo(os.__file__))
+
+
+def nova_triagem() -> Triagem:
+    evidencias, capacidade = carregar_triagem()
+    return Triagem(evidencias, capacidade)
+
+
+class TestPassosDaTriagem(unittest.TestCase):
+
+    def test_aceitar_mostra_a_evidencia_em_transito_entre_a_fila_e_a_lista(self):
+        triagem = nova_triagem()
+        gravacao = gravar(triagem.executar, ACEITAR)
+        self.assertEqual(gravacao.retorno[0], True)
+        retratos = [p["vis"]["snap"] for p in gravacao.passos if "snap" in p["vis"]]
+        self.assertEqual(retratos[0]["fila"][0], "E1")
+        na_mao = [r for r in retratos if r["mao"] == "E1"]
+        self.assertEqual(len(na_mao), 1)
+        self.assertNotIn("E1", na_mao[0]["fila"])
+        self.assertNotIn("E1", na_mao[0]["lista"])
+        self.assertEqual(retratos[-1]["lista"], ["E1"])
+        self.assertIsNone(retratos[-1]["mao"])
+
+    def test_recusa_mostra_a_regra_conferida_e_nenhum_item_sai_do_lugar(self):
+        triagem = nova_triagem()
+        triagem.executar(ACEITAR)                    # E1, lacre 3
+        antes = triagem.retrato()
+        gravacao = gravar(triagem.executar, ACEITAR) # E2, lacre 1: recusada
+        self.assertEqual(gravacao.retorno[0], False)
+        self.assertEqual(triagem.retrato(), antes)
+        textos = [p["texto"] for p in gravacao.passos]
+        self.assertTrue(any("Segunda conferência" in texto and "não pode entrar" in texto for texto in textos))
+        self.assertEqual(textos[-1], "O validador recusou: nada sai do lugar.")
+        self.assertTrue(all(p["vis"].get("snap", {}).get("mao") is None for p in gravacao.passos))
+        funcoes = [c["funcao"] for c in gravacao.chamadas]
+        self.assertIn("pode_custodiar", funcoes)
+        self.assertNotIn("Fila.dequeue", funcoes)
+
+    def test_estrutura_vazia_vira_passo_e_nao_erro(self):
+        gravacao = gravar(nova_triagem().executar, RECUPERAR)
+        self.assertEqual(gravacao.retorno, (False, "a pilha de retenção está vazia"))
+        self.assertIn("A pilha de retenção está vazia: não há o que recuperar.",
+                      [p["texto"] for p in gravacao.passos])
+
+    def test_reter_chama_as_estruturas_reais(self):
+        gravacao = gravar(nova_triagem().executar, RETER)
+        funcoes = [c["funcao"] for c in gravacao.chamadas]
+        for esperada in ("Triagem.executar", "Triagem.validar", "pode_reter", "Fila.dequeue", "Pilha.push"):
+            self.assertIn(esperada, funcoes)
+
+
+class TestPassosDoMapa(unittest.TestCase):
+
+    def test_movimento_bloqueado_mostra_a_porta_e_nao_muda_o_estado(self):
+        exploracao = ExploracaoDoMapa(carregar_mapa())
+        exploracao.mover("C")
+        antes = exploracao.estado
+        gravacao = gravar(exploracao.mover, "E")
+        self.assertEqual(gravacao.retorno, (False, "bloqueado: a passagem para E exige a pista SEQ"))
+        self.assertEqual(exploracao.estado, antes)
+        portas = [p for p in gravacao.passos if "exige a pista SEQ, e você não tem" in p["texto"]]
+        self.assertEqual(len(portas), 1)
+        self.assertEqual(portas[0]["vis"], {"aresta": ["C", "E"], "ok": False})
+
+    def test_movimento_aceito_termina_com_o_retrato_do_novo_estado(self):
+        exploracao = ExploracaoDoMapa(carregar_mapa())
+        gravacao = gravar(exploracao.mover, "B")
+        self.assertTrue(gravacao.retorno[0])
+        self.assertEqual(gravacao.passos[0]["vis"]["snap"],
+                         {"pos": "A", "pistas": [], "energia": 6, "caminho": ["A"]})
+        self.assertEqual(gravacao.passos[-1]["vis"]["snap"],
+                         {"pos": "B", "pistas": ["SEQ"], "energia": 5, "caminho": ["A", "B"]})
+        self.assertTrue(any("pista SEQ" in p["texto"] for p in gravacao.passos))
+
+    def test_instrucao_em_varias_linhas_nao_gera_passo_duplicado(self):
+        gravacao = gravar(ExploracaoDoMapa(carregar_mapa()).mover, "B")
+        for anterior, atual in zip(gravacao.passos, gravacao.passos[1:]):
+            self.assertNotEqual(anterior, atual)
+        novos = [p for p in gravacao.passos if p["texto"].startswith("Cria um estado novo")]
+        self.assertEqual(len(novos), 1)
+
+
+class TestPassosDoSolver(unittest.TestCase):
+
+    def gravar_solver(self, indice: int):
+        return gravar(resolver, carregar_mapa(), indice, ArvoreAVL(), so_funcoes=("bfs", "_visitar"))
+
+    def test_bfs_narra_um_passo_por_estado_tirado_da_fila(self):
+        gravacao = self.gravar_solver(0)
+        resultado = gravacao.retorno
+        retiradas = [p for p in gravacao.passos if p["texto"].startswith("Tira o primeiro da fila")]
+        self.assertEqual(len(retiradas), resultado.estados_expandidos + resultado.estados_repetidos)
+        repetidos = [p for p in gravacao.passos if p["vis"]["sv"].get("dup") is True]
+        self.assertEqual(len(repetidos), resultado.estados_repetidos)
+        self.assertEqual(gravacao.passos[-1]["vis"]["sv"]["cam"], list("ABDEF"))
+
+    def test_so_a_busca_e_narrada_mas_todas_as_funcoes_sao_listadas(self):
+        gravacao = self.gravar_solver(0)
+        self.assertEqual({p["funcao"] for p in gravacao.passos}, {"bfs"})
+        funcoes = [c["funcao"] for c in gravacao.chamadas]
+        for esperada in ("resolver", "bfs", "acoes_validas", "aplicar", "ArvoreAVL.inserir", "Fila.enqueue"):
+            self.assertIn(esperada, funcoes)
+
+    def test_todo_passo_do_solver_traz_a_fila_ou_a_pilha(self):
+        for indice, tipo in ((0, "Fila"), (1, "Pilha de chamadas")):
+            for passo in self.gravar_solver(indice).passos:
+                self.assertEqual(passo["vis"]["sv"]["tipo"], tipo)
+                self.assertIsInstance(passo["vis"]["sv"]["fr"], list)
+
+    def test_dfs_mostra_a_pilha_de_chamadas_crescendo(self):
+        gravacao = self.gravar_solver(1)
+        self.assertEqual({p["funcao"] for p in gravacao.passos}, {"_visitar"})
+        primeiro = gravacao.passos[0]["vis"]["sv"]
+        self.assertEqual(primeiro["fr"], ["A/6"])
+        maior = max(len(p["vis"]["sv"]["fr"]) for p in gravacao.passos)
+        self.assertEqual(maior, gravacao.retorno.max_fronteira)
+        self.assertEqual(gravacao.passos[-1]["vis"]["sv"]["cam"], list("ABABDEF"))
+        novos = [p for p in gravacao.passos if "é novo" in p["texto"]]
+        self.assertEqual(len(novos), gravacao.retorno.estados_expandidos)
+
+    def test_gravar_o_solver_nao_muda_o_resultado(self):
+        for indice in (0, 1):
+            direto = resolver(carregar_mapa(), indice, ArvoreAVL())
+            gravado = self.gravar_solver(indice).retorno
+            self.assertEqual(gravado.caminho, direto.caminho)
+            self.assertEqual(gravado.estados_expandidos, direto.estados_expandidos)
+            self.assertEqual(gravado.estados_repetidos, direto.estados_repetidos)
+            self.assertEqual(gravado.ordem_visita, direto.ordem_visita)
+
+
+class TestPassoManual(unittest.TestCase):
+
+    def test_aponta_para_a_linha_real_que_contem_o_trecho(self):
+        passo = passo_manual("estruturas/pilha.py", "Pilha.pop", "return valor", "texto", {})
+        linha = linecache.getline(os.path.join(RAIZ_DO_PROJETO, "estruturas/pilha.py"), passo["linha"])
+        self.assertEqual(linha.strip(), "return valor")
+        self.assertEqual(passo["funcao"], "Pilha.pop")
+
+    def test_trecho_inexistente_levanta_erro(self):
+        with self.assertRaises(ValueError):
+            passo_manual("estruturas/pilha.py", "Pilha.pop", "linha que nao existe", "texto", {})
 
 
 if __name__ == "__main__":

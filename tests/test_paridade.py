@@ -2,9 +2,13 @@
 
 import unittest
 
+from dados.carregador import carregar_mapa, carregar_triagem
+from estruturas.avl import ArvoreAVL
 from interface_web import api
 from interface_web.sessao import Sessao
 from jogo.fase1 import ALGORITMOS, CRITERIOS, ordenar_lote, preparar_lote
+from jogo.fase2 import ACEITAR, DESCARTAR, RECUPERAR, RETER, Triagem
+from jogo.fase3 import ExploracaoDoMapa, resolver
 from jogo.progresso import Progresso
 
 
@@ -66,6 +70,80 @@ class TestParidadeDaFase1(unittest.TestCase):
         ordem_final = api.estado_da_fase1(sessao)["ordem_final"]
         aceito = ordenar_lote(preparar_lote(2042), 3, 1).ordenado
         self.assertEqual([ordem_final[r.id_registro] for r in aceito], list(range(1, 13)))
+
+
+def pela_api(sessao: Sessao, fase: int, tipo: str, **params) -> dict:
+    return api.executar_acao(sessao, {"fase": fase, "tipo": tipo, "params": params})
+
+
+class TestParidadeDaFase2(unittest.TestCase):
+
+    DO_MOTOR = {"aceitar": ACEITAR, "reter": RETER, "recuperar": RECUPERAR, "descartar": DESCARTAR}
+
+    def conferir(self, jogadas: list[str]) -> None:
+        """A mesma sequência, com recusas e desfazer no meio, pela API e direto no motor."""
+        evidencias, capacidade = carregar_triagem()
+        triagem = Triagem(evidencias, capacidade)
+        sessao = Sessao(2042)
+        for jogada in jogadas:
+            if jogada == "desfazer":
+                esperado = triagem.desfazer()[0]
+            else:
+                esperado = triagem.executar(self.DO_MOTOR[jogada])[0]
+            resposta = pela_api(sessao, 2, jogada)
+            self.assertEqual(resposta["ok"], esperado, jogada)
+            fila, pilha, lista, descarte = triagem.retrato()
+            estado = resposta["estado"]
+            self.assertEqual((estado["fila"], estado["pilha"], estado["lista"], estado["desc"]),
+                             (list(fila), list(pilha), list(lista), list(descarte)))
+            self.assertEqual(estado["venceu"], triagem.venceu())
+            self.assertEqual(estado["sem_saida"], triagem.sem_saida())
+        self.assertEqual(resposta["selos"][1], triagem.venceu())
+
+    def test_solucao(self):
+        self.conferir(["reter", "aceitar", "descartar", "aceitar", "descartar", "recuperar", "aceitar"])
+
+    def test_beco_com_recusas_e_desfazer(self):
+        self.conferir(["aceitar", "aceitar", "descartar", "reter", "descartar", "reter", "reter",
+                       "desfazer", "desfazer", "recuperar", "desfazer", "desfazer", "desfazer", "desfazer"])
+
+
+class TestParidadeDaFase3(unittest.TestCase):
+
+    def test_mesmos_movimentos_levam_ao_mesmo_estado(self):
+        exploracao = ExploracaoDoMapa(carregar_mapa())
+        sessao = Sessao(2042)
+        # C aceito; E bloqueado (porta SEQ); desfaz e volta a A; B aceito; F sem conexão; D, E, F.
+        for destino in ["C", "E", "desfazer", "B", "F", "D", "E", "F"]:
+            if destino == "desfazer":
+                esperado = exploracao.desfazer()[0]
+                resposta = pela_api(sessao, 3, "desfazer")
+            else:
+                esperado = exploracao.mover(destino)[0]
+                resposta = pela_api(sessao, 3, "mover", destino=destino)
+            self.assertEqual(resposta["ok"], esperado, destino)
+            estado = resposta["estado"]["estado"]
+            self.assertEqual(estado["pos"], exploracao.estado.posicao)
+            self.assertEqual(estado["energia"], exploracao.estado.energia)
+            self.assertEqual(estado["pistas"], list(exploracao.estado.chave()[1]))
+            self.assertEqual(estado["caminho"], exploracao.caminho())
+        self.assertTrue(exploracao.chegou())
+        self.assertTrue(resposta["estado"]["chegou"])
+        self.assertTrue(resposta["selos"][2])
+
+    def test_solver_da_web_e_o_mesmo_solver_do_terminal(self):
+        for chave, indice in (("bfs", 0), ("dfs", 1)):
+            with self.subTest(busca=chave):
+                visitados = ArvoreAVL()
+                direto = resolver(carregar_mapa(), indice, visitados)
+                solver = pela_api(Sessao(2042), 3, "solver", algoritmo=chave)["estado"]["solver"]
+                self.assertEqual(solver["caminho"], direto.caminho)
+                self.assertEqual(solver["custo"], direto.custo)
+                self.assertEqual(solver["expandidos"], direto.estados_expandidos)
+                self.assertEqual(solver["repetidos"], direto.estados_repetidos)
+                self.assertEqual(solver["max_fronteira"], direto.max_fronteira)
+                self.assertEqual(solver["altura_avl"], visitados.altura())
+                self.assertEqual(solver["rotacoes"], visitados.rotacoes)
 
 
 if __name__ == "__main__":

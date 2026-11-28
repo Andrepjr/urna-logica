@@ -29,6 +29,7 @@ class Regra:
     texto: Callable[[dict], str | None]  # frase do passo; None = não gravar este passo
     vis: Callable[[dict], dict]          # dados para o desenho (cmp, swap, snap...)
     quando: str = ANTES
+    pilha: bool = False                  # True: `v["_pilha"]` traz as chamadas recursivas em andamento
 
 
 def procurar(funcao: str, linha: str) -> Regra | None:
@@ -221,6 +222,431 @@ NOTAS: dict[tuple[str, str], str] = {
     (ORDENACAO, "_trocar"): "troca dois registros de lugar e conta 2 movimentações",
     (ORDENACAO, "primeira_inversao"): "confere se o lote está na ordem da auditoria",
 }
+
+# ---------- apoio para as regras da triagem, do mapa e da busca ----------
+
+TRIAGEM = "jogo/fase2.py"
+REGRAS_TRIAGEM = "jogo/regras_triagem.py"
+REGRAS_MAPA = "jogo/regras_mapa.py"
+FASE3 = "jogo/fase3.py"
+BUSCA = "algoritmos/busca.py"
+CONFERIDA = "CONFERIDA"
+DIVERGENTE = "DIVERGENTE"
+
+
+def _retrato_da_triagem(triagem, em_transito: str | None = None) -> dict:
+    """As quatro estruturas da triagem como listas de códigos, mais o item que está "na mão"."""
+    fila, pilha, lista, descarte = triagem.retrato()
+    return {"fila": list(fila), "pilha": list(pilha), "lista": list(lista),
+            "desc": list(descarte), "mao": em_transito}
+
+
+def _retrato_do_mapa(exploracao) -> dict:
+    """Posição, pistas (em ordem alfabética), energia e caminho percorrido."""
+    estado = exploracao.estado
+    return {"pos": estado.posicao, "pistas": list(estado.chave()[1]),
+            "energia": estado.energia, "caminho": list(exploracao.trilha)}
+
+
+def _rotulo(estado) -> str:
+    """Forma curta de um estado: "B/5+SEQ" (posição/energia+pistas)."""
+    texto = f"{estado.posicao}/{estado.energia}"
+    for pista in estado.chave()[1]:
+        texto += f"+{pista}"
+    return texto
+
+
+def _fila_da_busca(v: dict) -> list[str]:
+    """Os estados que estão na fila da BFS, da frente para o fim."""
+    return [_rotulo(item[0]) for item in v["fronteira"]]
+
+
+def _pilha_de_chamadas(v: dict) -> list[str]:
+    """Os estados das chamadas recursivas em andamento, da mais recente para a mais antiga."""
+    return [_rotulo(locais["estado"]) for locais in v["_pilha"]]
+
+
+def _ja_visto(v: dict) -> bool:
+    """Consulta (sem alterar) se a chave do estado atual já está no controle de visitados."""
+    return v["visitados"].buscar(v["chave"])
+
+
+def _caminho(v: dict) -> str:
+    return " → ".join(v["resultado"].caminho)
+
+
+def _retorno_final_da_dfs(v: dict) -> bool:
+    """Distingue os dois "return False" de _visitar: o do estado repetido e o do fim dos sucessores."""
+    barrados = v["resultado"].barrados
+    return not (barrados and barrados[-1] == (v["chave_pai"], v["chave"]))
+
+
+def _texto_da_porta(v: dict) -> str:
+    aresta, estado, destino = v["aresta"], v["estado"], v["destino"]
+    if aresta.porta is None:
+        return f"A passagem para {destino} não tem porta: está liberada."
+    if aresta.porta in estado.pistas:
+        return f"A passagem para {destino} exige a pista {aresta.porta}, e você tem. Liberada."
+    return f"A passagem para {destino} exige a pista {aresta.porta}, e você não tem. Bloqueada."
+
+
+def _texto_da_pista(v: dict) -> str:
+    destino, pista = v["acao"].destino, v["pista"]
+    if pista is None:
+        return f"Em {destino} não há pista. Suas pistas continuam as mesmas."
+    if pista in v["pistas"]:
+        return f"A pista de {destino} ({pista}) você já tinha."
+    return f"Em {destino} está guardada a pista {pista}."
+
+
+def _aresta_do_movimento(v: dict, liberada: bool) -> dict:
+    return {"aresta": [v["estado"].posicao, v["destino"]], "ok": liberada}
+
+
+REGRAS += [
+    # ===== Fase 2: Triagem.executar =====
+    Regra(
+        TRIAGEM, "Triagem.executar", "permitido, mensagem = self.validar(tipo)",
+        texto=lambda v: (f"Pedido: {v['tipo'].lower()}. Antes de mexer em qualquer coisa, "
+                         "o jogo confere a regra."),
+        vis=lambda v: {"snap": _retrato_da_triagem(v["self"])},
+    ),
+    Regra(
+        TRIAGEM, "Triagem.executar", "if not permitido:",
+        texto=lambda v: ("O validador respondeu que pode: só agora os itens saem do lugar." if v["permitido"]
+                         else "O validador recusou: nada sai do lugar."),
+        vis=_sem_dados,
+    ),
+    Regra(
+        TRIAGEM, "Triagem.executar", "evidencia = self.fila.dequeue()",
+        texto=lambda v: f"Tira {v['evidencia'].codigo} da frente da fila.",
+        vis=lambda v: {"snap": _retrato_da_triagem(v["self"], v["evidencia"].codigo),
+                       "foco": v["evidencia"].codigo},
+        quando=DEPOIS,
+    ),
+    Regra(
+        TRIAGEM, "Triagem.executar", "evidencia = self.retencao.pop()",
+        texto=lambda v: f"Tira {v['evidencia'].codigo} do topo da pilha de retenção.",
+        vis=lambda v: {"snap": _retrato_da_triagem(v["self"], v["evidencia"].codigo),
+                       "foco": v["evidencia"].codigo},
+        quando=DEPOIS,
+    ),
+    Regra(
+        TRIAGEM, "Triagem.executar", "self.custodia.inserir_fim(evidencia)",
+        texto=lambda v: f"Coloca {v['evidencia'].codigo} no fim da lista de custódia.",
+        vis=lambda v: {"snap": _retrato_da_triagem(v["self"]), "foco": v["evidencia"].codigo},
+        quando=DEPOIS,
+    ),
+    Regra(
+        TRIAGEM, "Triagem.executar", "self.retencao.push(evidencia)",
+        texto=lambda v: f"Coloca {v['evidencia'].codigo} no topo da pilha de retenção.",
+        vis=lambda v: {"snap": _retrato_da_triagem(v["self"]), "foco": v["evidencia"].codigo},
+        quando=DEPOIS,
+    ),
+    Regra(
+        TRIAGEM, "Triagem.executar", "self.descarte.inserir_fim(evidencia)",
+        texto=lambda v: f"Coloca {v['evidencia'].codigo} no descarte.",
+        vis=lambda v: {"snap": _retrato_da_triagem(v["self"]), "foco": v["evidencia"].codigo},
+        quando=DEPOIS,
+    ),
+    Regra(
+        TRIAGEM, "Triagem.executar", "self.historico.push(Acao(tipo, evidencia))",
+        texto=lambda v: (f"A ação \"{v['tipo'].lower()}\" vai para o topo do histórico, "
+                         "para poder ser desfeita."),
+        vis=lambda v: {"snap": _retrato_da_triagem(v["self"])},
+        quando=DEPOIS,
+    ),
+
+    # ===== Fase 2: Triagem.validar e Triagem.consultar =====
+    Regra(
+        TRIAGEM, "Triagem.validar", "evidencia = self.fila.frente()",
+        texto=lambda v: (f"Olha quem está na frente da fila: {v['evidencia'].codigo}. "
+                         "Só olha; não tira ninguém de lá."),
+        vis=lambda v: {"foco": v["evidencia"].codigo},
+        quando=DEPOIS,
+    ),
+    Regra(
+        TRIAGEM, "Triagem.validar", "evidencia = self.retencao.topo()",
+        texto=lambda v: f"Olha o topo da pilha de retenção: {v['evidencia'].codigo}. Só olha; não tira.",
+        vis=lambda v: {"foco": v["evidencia"].codigo},
+        quando=DEPOIS,
+    ),
+    Regra(
+        TRIAGEM, "Triagem.validar", 'return False, "a pilha de retenção está vazia"',
+        texto=lambda v: "A pilha de retenção está vazia: não há o que recuperar.",
+        vis=_sem_dados,
+    ),
+    Regra(
+        TRIAGEM, "Triagem.validar", 'return False, "a fila de entrada está vazia"',
+        texto=lambda v: "A fila de entrada está vazia: não há evidência para mover.",
+        vis=_sem_dados,
+    ),
+    Regra(
+        TRIAGEM, "Triagem.consultar", "evidencia = self.fila.frente()",
+        texto=lambda v: (f"Olha quem está na frente da fila: {v['evidencia'].codigo}, "
+                         f"{v['evidencia'].status}, lacre {v['evidencia'].ordem_custodia}. "
+                         "Consultar não tira ninguém de lá."),
+        vis=lambda v: {"snap": _retrato_da_triagem(v["self"]), "foco": v["evidencia"].codigo},
+        quando=DEPOIS,
+    ),
+    Regra(
+        TRIAGEM, "Triagem.consultar", 'return False, "a fila de entrada está vazia"',
+        texto=lambda v: "A fila de entrada está vazia: não há quem consultar.",
+        vis=lambda v: {"snap": _retrato_da_triagem(v["self"])},
+    ),
+
+    # ===== Fase 2: validadores =====
+    Regra(
+        REGRAS_TRIAGEM, "pode_custodiar", "if evidencia.status != CONFERIDA:",
+        texto=lambda v: (f"Primeira conferência: {v['evidencia'].codigo} está {v['evidencia'].status}. "
+                         + ("Pode seguir." if v["evidencia"].status == CONFERIDA
+                            else "Só evidência CONFERIDA entra na custódia.")),
+        vis=lambda v: {"foco": v["evidencia"].codigo},
+    ),
+    Regra(
+        REGRAS_TRIAGEM, "pode_custodiar", "ultima = lista.fim()",
+        texto=lambda v: (f"A última da lista de custódia é {v['ultima'].codigo}, "
+                         f"com lacre {v['ultima'].ordem_custodia}."),
+        vis=lambda v: {"foco": v["evidencia"].codigo, "foco2": v["ultima"].codigo},
+        quando=DEPOIS,
+    ),
+    Regra(
+        REGRAS_TRIAGEM, "pode_custodiar", "if evidencia.ordem_custodia <= ultima.ordem_custodia:",
+        texto=lambda v: (f"Segunda conferência: o lacre {v['evidencia'].ordem_custodia} de "
+                         f"{v['evidencia'].codigo} precisa ser maior que {v['ultima'].ordem_custodia}. "
+                         + ("É maior: pode entrar." if v["evidencia"].ordem_custodia > v["ultima"].ordem_custodia
+                            else "Não é maior: não pode entrar.")),
+        vis=lambda v: {"foco": v["evidencia"].codigo, "foco2": v["ultima"].codigo},
+    ),
+    Regra(
+        REGRAS_TRIAGEM, "pode_reter", "if len(pilha) >= capacidade:",
+        texto=lambda v: (f"A pilha de retenção tem {len(v['pilha'])} de {v['capacidade']} lugares ocupados: "
+                         + ("ainda cabe." if len(v["pilha"]) < v["capacidade"] else "está cheia.")),
+        vis=lambda v: {"foco": v["evidencia"].codigo},
+    ),
+    Regra(
+        REGRAS_TRIAGEM, "pode_descartar", "if evidencia.status != DIVERGENTE:",
+        texto=lambda v: (f"{v['evidencia'].codigo} está {v['evidencia'].status}: "
+                         + ("pode ser descartada." if v["evidencia"].status == DIVERGENTE
+                            else "só evidência DIVERGENTE pode ser descartada.")),
+        vis=lambda v: {"foco": v["evidencia"].codigo},
+    ),
+
+    # ===== Fase 3: movimento manual =====
+    Regra(
+        FASE3, "ExploracaoDoMapa.mover", "novo = aplicar(self.estado, Acao(destino), self.mapa.grafo)",
+        texto=lambda v: (f"Você está em {v['self'].estado.posicao} com {v['self'].estado.energia} de energia "
+                         f"e quer ir para {v['destino']}."),
+        vis=lambda v: {"snap": _retrato_do_mapa(v["self"])},
+    ),
+    Regra(
+        FASE3, "ExploracaoDoMapa.mover", "return False, str(erro)",
+        texto=lambda v: f"Você continua em {v['self'].estado.posicao} e não gastou energia.",
+        vis=lambda v: {"snap": _retrato_do_mapa(v["self"])},
+    ),
+    Regra(
+        FASE3, "ExploracaoDoMapa.mover", "if not self.visitados.inserir(novo.chave()):",
+        texto=lambda v: ("Monta a chave do novo estado e procura na AVL de estados já vistos: "
+                         + ("já estava lá. Você repetiu uma configuração."
+                            if v["self"].visitados.buscar(v["novo"].chave())
+                            else "não está. É uma situação nova, e a chave é guardada.")),
+        vis=_sem_dados,
+    ),
+    Regra(
+        FASE3, "ExploracaoDoMapa.mover", "self._anteriores.push(self.estado)",
+        texto=lambda v: "Guarda o estado anterior no topo da pilha, para o Desfazer.",
+        vis=_sem_dados,
+        quando=DEPOIS,
+    ),
+    Regra(
+        FASE3, "ExploracaoDoMapa.mover", "self.trilha.inserir_fim(destino)",
+        texto=lambda v: (f"Pronto: você está em {v['destino']}, com {v['self'].estado.energia} de energia."),
+        vis=lambda v: {"snap": _retrato_do_mapa(v["self"])},
+        quando=DEPOIS,
+    ),
+    Regra(
+        FASE3, "ExploracaoDoMapa.desfazer", "self.estado = self._anteriores.pop()",
+        texto=lambda v: ("A pilha de estados está vazia: não há movimento para desfazer."
+                         if v["self"]._anteriores.esta_vazia()
+                         else "Olha o topo da pilha: lá está o estado de antes do último movimento."),
+        vis=lambda v: {"snap": _retrato_do_mapa(v["self"])},
+    ),
+    Regra(
+        FASE3, "ExploracaoDoMapa.desfazer", "self.trilha.remover_fim()",
+        texto=lambda v: (f"Tira esse estado da pilha e volta para ele: posição {v['self'].estado.posicao}, "
+                         f"energia {v['self'].estado.energia}."),
+        vis=lambda v: {"snap": _retrato_do_mapa(v["self"])},
+        quando=DEPOIS,
+    ),
+
+    # ===== Fase 3: regras do mapa =====
+    Regra(
+        REGRAS_MAPA, "explicar_bloqueio", "aresta = grafo.aresta(estado.posicao, destino)",
+        texto=lambda v: (f"Procura a passagem {v['estado'].posicao}–{v['destino']} na lista de vizinhos de "
+                         f"{v['estado'].posicao}: " + ("existe." if v["aresta"] is not None else "não existe.")),
+        vis=lambda v: _aresta_do_movimento(v, v["aresta"] is not None),
+        quando=DEPOIS,
+    ),
+    Regra(
+        REGRAS_MAPA, "explicar_bloqueio", "if estado.energia < aresta.custo:",
+        texto=lambda v: (f"Você tem {v['estado'].energia} de energia e o movimento custa {v['aresta'].custo}: "
+                         + ("dá para ir." if v["estado"].energia >= v["aresta"].custo else "não dá.")),
+        vis=lambda v: _aresta_do_movimento(v, v["estado"].energia >= v["aresta"].custo),
+    ),
+    Regra(
+        REGRAS_MAPA, "explicar_bloqueio", "if aresta.porta is not None and aresta.porta not in estado.pistas:",
+        texto=_texto_da_porta,
+        vis=lambda v: _aresta_do_movimento(v, v["aresta"].porta is None or v["aresta"].porta in v["estado"].pistas),
+    ),
+    Regra(
+        REGRAS_MAPA, "aplicar", "raise MovimentoInvalidoError(motivo)",
+        texto=lambda v: f"Movimento recusado: {v['motivo']}.",
+        vis=lambda v: {"aresta": [v["estado"].posicao, v["acao"].destino], "ok": False},
+    ),
+    Regra(
+        REGRAS_MAPA, "aplicar", "pista = grafo.pista(acao.destino)",
+        texto=_texto_da_pista,
+        vis=lambda v: {"aresta": [v["estado"].posicao, v["acao"].destino], "ok": True},
+        quando=DEPOIS,
+    ),
+    Regra(
+        REGRAS_MAPA, "aplicar", "portas = portas | frozenset(portas_da_pista(pista, grafo))",
+        texto=lambda v: f"A pista {v['pista']} se junta às suas, e as portas que dependem dela ficam liberadas.",
+        vis=lambda v: {"aresta": [v["estado"].posicao, v["acao"].destino], "ok": True},
+        quando=DEPOIS,
+    ),
+    Regra(
+        REGRAS_MAPA, "aplicar", "return Estado(",
+        texto=lambda v: (f"Cria um estado novo: posição {v['acao'].destino}, energia "
+                         f"{v['estado'].energia - v['aresta'].custo}. O estado antigo não é alterado."),
+        vis=lambda v: {"aresta": [v["estado"].posicao, v["acao"].destino], "ok": True},
+    ),
+
+    # ===== Solver: busca em largura =====
+    Regra(
+        BUSCA, "bfs", "estado, chave_pai, custo = fronteira.dequeue()",
+        texto=lambda v: f"Tira o primeiro da fila: {_rotulo(v['estado'])}.",
+        vis=lambda v: {"sv": {"exp": v["estado"].posicao, "fr": _fila_da_busca(v), "tipo": "Fila"}},
+        quando=DEPOIS,
+    ),
+    Regra(
+        BUSCA, "bfs", "if not visitados.inserir(chave):",
+        texto=lambda v: (f"{_rotulo(v['estado'])} já está na AVL: estado repetido, é descartado." if _ja_visto(v)
+                         else f"{_rotulo(v['estado'])} é novo: a chave entra na AVL e o estado será examinado."),
+        vis=lambda v: {"sv": {"exp": v["estado"].posicao, "dup": _ja_visto(v),
+                              "fr": _fila_da_busca(v), "tipo": "Fila"}},
+    ),
+    Regra(
+        BUSCA, "bfs", "if eh_objetivo(estado):",
+        texto=lambda v: (f"{v['estado'].posicao} é o destino? "
+                         + ("Sim." if v["eh_objetivo"](v["estado"]) else "Não. Olha os vizinhos.")),
+        vis=lambda v: {"sv": {"exp": v["estado"].posicao, "fr": _fila_da_busca(v), "tipo": "Fila"}},
+    ),
+    Regra(
+        BUSCA, "bfs", "fronteira.enqueue((sucessor, chave, custo + custo_do_passo))",
+        texto=lambda v: (f"De {v['estado'].posicao} dá para ir a {v['sucessor'].posicao}: "
+                         f"{_rotulo(v['sucessor'])} entra no fim da fila."),
+        vis=lambda v: {"sv": {"exp": v["estado"].posicao, "alvo": v["sucessor"].posicao,
+                              "fr": _fila_da_busca(v), "tipo": "Fila"}},
+        quando=DEPOIS,
+    ),
+    Regra(
+        BUSCA, "bfs", "resultado.caminho = _reconstruir_caminho(resultado.arvore, chave)",
+        texto=lambda v: f"Chegou ao destino. Subindo pela árvore de busca, o caminho é {_caminho(v)}.",
+        vis=lambda v: {"sv": {"exp": v["estado"].posicao, "cam": v["resultado"].caminho,
+                              "fr": _fila_da_busca(v), "tipo": "Fila"}},
+        quando=DEPOIS,
+    ),
+
+    # ===== Solver: busca em profundidade recursiva =====
+    Regra(
+        BUSCA, "_visitar", "if not visitados.inserir(chave):",
+        texto=lambda v: (f"Chamada para {_rotulo(v['estado'])}: já está na AVL. Estado repetido, volta."
+                         if _ja_visto(v)
+                         else f"Chamada para {_rotulo(v['estado'])}: é novo, a chave entra na AVL."),
+        vis=lambda v: {"sv": {"exp": v["estado"].posicao, "dup": _ja_visto(v),
+                              "fr": _pilha_de_chamadas(v), "tipo": "Pilha de chamadas"}},
+        pilha=True,
+    ),
+    Regra(
+        BUSCA, "_visitar", "if eh_objetivo(estado):",
+        texto=lambda v: (f"{v['estado'].posicao} é o destino? "
+                         + ("Sim." if v["eh_objetivo"](v["estado"]) else "Não. Tenta os vizinhos, um por vez.")),
+        vis=lambda v: {"sv": {"exp": v["estado"].posicao, "fr": _pilha_de_chamadas(v),
+                              "tipo": "Pilha de chamadas"}},
+        pilha=True,
+    ),
+    Regra(
+        BUSCA, "_visitar", "encontrou = _visitar(sucessor, chave, custo + custo_do_passo, profundidade + 1,",
+        texto=lambda v: (f"De {v['estado'].posicao}, desce para {_rotulo(v['sucessor'])}: "
+                         "a função chama a si mesma."),
+        vis=lambda v: {"sv": {"exp": v["estado"].posicao, "alvo": v["sucessor"].posicao,
+                              "fr": _pilha_de_chamadas(v), "tipo": "Pilha de chamadas"}},
+        pilha=True,
+    ),
+    Regra(
+        BUSCA, "_visitar", "return False",
+        texto=lambda v: (f"Nenhum vizinho de {_rotulo(v['estado'])} levou ao destino: volta um nível."
+                         if _retorno_final_da_dfs(v) else None),
+        vis=lambda v: {"sv": {"exp": v["estado"].posicao, "fr": _pilha_de_chamadas(v),
+                              "tipo": "Pilha de chamadas"}},
+        pilha=True,
+    ),
+    Regra(
+        BUSCA, "_visitar", "resultado.caminho = _reconstruir_caminho(resultado.arvore, chave)",
+        texto=lambda v: f"Chegou ao destino. Subindo pela árvore de busca, o caminho é {_caminho(v)}.",
+        vis=lambda v: {"sv": {"exp": v["estado"].posicao, "cam": v["resultado"].caminho,
+                              "fr": _pilha_de_chamadas(v), "tipo": "Pilha de chamadas"}},
+        quando=DEPOIS,
+        pilha=True,
+    ),
+]
+
+NOTAS.update({
+    (TRIAGEM, "Triagem.executar"): "valida e só depois move a evidência",
+    (TRIAGEM, "Triagem.validar"): "descobre quem seria movido e chama o validador",
+    (TRIAGEM, "Triagem.consultar"): "olha a frente da fila sem tirar",
+    (TRIAGEM, "Triagem.desfazer"): "tira a última ação e refaz as anteriores",
+    (TRIAGEM, "Triagem.retrato"): "lista os códigos de cada estrutura",
+    (REGRAS_TRIAGEM, "pode_custodiar"): "regra: CONFERIDA e lacre maior que o último",
+    (REGRAS_TRIAGEM, "pode_reter"): "regra: a pilha tem lugar",
+    (REGRAS_TRIAGEM, "pode_descartar"): "regra: só DIVERGENTE",
+    ("estruturas/fila.py", "Fila.frente"): "olha a frente da fila",
+    ("estruturas/fila.py", "Fila.dequeue"): "tira da frente da fila",
+    ("estruturas/fila.py", "Fila.enqueue"): "põe no fim da fila",
+    ("estruturas/fila.py", "Fila.esta_vazia"): "a fila está vazia?",
+    ("estruturas/pilha.py", "Pilha.push"): "põe no topo da pilha",
+    ("estruturas/pilha.py", "Pilha.pop"): "tira do topo da pilha",
+    ("estruturas/pilha.py", "Pilha.topo"): "olha o topo da pilha",
+    ("estruturas/pilha.py", "Pilha.esta_vazia"): "a pilha está vazia?",
+    ("estruturas/lista_ligada.py", "ListaDupla.inserir_fim"): "liga um nó novo no fim da lista",
+    ("estruturas/lista_ligada.py", "ListaDupla.remover_fim"): "desliga o último nó da lista",
+    ("estruturas/lista_ligada.py", "ListaDupla.fim"): "olha o último da lista",
+    ("estruturas/lista_ligada.py", "ListaDupla.esta_vazia"): "a lista está vazia?",
+    (FASE3, "ExploracaoDoMapa.mover"): "tenta o movimento com as regras do mapa",
+    (FASE3, "ExploracaoDoMapa.desfazer"): "volta ao estado guardado na pilha",
+    (FASE3, "resolver"): "o solver: entrega as regras do mapa para a busca",
+    (REGRAS_MAPA, "aplicar"): "devolve o estado depois do movimento",
+    (REGRAS_MAPA, "explicar_bloqueio"): "diz por que o movimento é recusado, ou nada",
+    (REGRAS_MAPA, "acoes_validas"): "lista os movimentos permitidos",
+    (REGRAS_MAPA, "portas_da_pista"): "lista as portas que a pista libera",
+    (REGRAS_MAPA, "estado_inicial"): "estado de partida do mapa",
+    ("modelo/grafo.py", "Grafo.aresta"): "procura a ligação na lista de vizinhos",
+    ("modelo/grafo.py", "Grafo.vizinhos"): "devolve os vizinhos de um local",
+    ("modelo/grafo.py", "Grafo.pista"): "diz que pista o local guarda",
+    ("modelo/grafo.py", "Grafo.tem_vertice"): "o local existe no mapa?",
+    ("modelo/estado.py", "Estado.chave"): "monta a chave única do estado",
+    ("estruturas/avl.py", "ArvoreAVL.inserir"): "guarda a chave; recusa se já existe",
+    ("estruturas/avl.py", "ArvoreAVL.buscar"): "procura a chave descendo a árvore",
+    ("estruturas/avl.py", "ArvoreAVL._inserir"): "desce até o lugar da chave e volta rebalanceando",
+    ("estruturas/avl.py", "ArvoreAVL._rebalancear"): "corrige o nó com rotação, se precisar",
+    (BUSCA, "bfs"): "busca em largura, com a fila",
+    (BUSCA, "dfs_recursiva"): "busca em profundidade, com recursão",
+    (BUSCA, "_visitar"): "passo recursivo da busca em profundidade",
+    (BUSCA, "_registrar_expandido"): "anota o estado na ordem de visita e na árvore de busca",
+    (BUSCA, "_registrar_repetido"): "conta um estado barrado",
+    (BUSCA, "_reconstruir_caminho"): "sobe pela árvore de busca até o início",
+})
 
 _POR_FUNCAO: dict[str, list[Regra]] = {}
 for _regra in REGRAS:

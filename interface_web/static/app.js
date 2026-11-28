@@ -5,11 +5,11 @@
 
 /* ===== Estado da página ===== */
 const FASES = ['Arquivo', 'Triagem', 'Mapa', 'Cofre', 'Auditoria'];
-const FASES_NA_WEB = 1;   // fases já jogáveis no navegador; as demais continuam no terminal
+const FASES_NA_WEB = 3;   // fases já jogáveis no navegador; as demais continuam no terminal
 const VELS = { lento: 650, normal: 260, rapido: 80 };
 const S = {
   rota: 'inicio', seed: null, selos: [false, false, false, false, false], selosAntes: null,
-  intros: {}, f1: null, escolha: { criterio: 'zona', algoritmo: 'bubble' },
+  intros: {}, f1: null, f2: null, f3: null, escolha: { criterio: 'zona', algoritmo: 'bubble' },
   painel: { resumo: [], tecnico: { conceito: '', chips: [], custo: null, valores: [], chamadas: [] } },
   passos: [], pi: 0, tocando: false, vel: 'normal', timer: null,
   cod: null,          // função escolhida na lista "Funções desta jogada", ou null para seguir o passo
@@ -31,15 +31,15 @@ async function pedir(caminho, corpo) {
 }
 async function carregarJogo() {
   const jogo = await pedir('/api/jogo');
-  S.seed = jogo.seed; S.selos = jogo.selos; S.intros = jogo.intros; S.f1 = jogo.fases['1'];
+  S.seed = jogo.seed; S.selos = jogo.selos; S.intros = jogo.intros; S.f1 = jogo.fases['1']; S.f2 = jogo.fases['2']; S.f3 = jogo.fases['3'];
   document.getElementById('lote-id').textContent = 'lote ' + jogo.seed;
 }
 async function acao(fase, tipo, params) {
   parar(); S.selosAntes = S.selos.slice(); S.aviso = null;
   try {
     const r = await pedir('/api/acao', { fase, tipo, params: params || {} });
-    S.selos = r.selos; S.msg = r.passos.length ? { texto: r.mensagem, ok: r.ok } : null;
-    if (fase === 1) S.f1 = r.estado;
+    S.selos = r.selos; S.msg = tipo === 'reiniciar' ? null : { texto: r.mensagem, ok: r.ok };
+    S['f' + fase] = r.estado;
     painel(r.resumo, r.tecnico, r.passos);
   } catch (erro) {
     S.aviso = 'Não foi possível falar com o servidor: ' + erro.message;
@@ -148,6 +148,86 @@ function vF1() {
   return h;
 }
 
+/* ===== Desenho: Fase 2 ===== */
+function vEv(c, extra, v) {
+  const e = S.f2.evidencias[c], div = e.status === 'DIVERGENTE';
+  return '<div class="ev' + (div ? ' div' : '') + (v.foco === c ? ' foco' : '') + (v.foco2 === c ? ' foco2' : '') + '"><b>' + esc(c) + '</b><span>' + (div ? 'divergente' : 'lacre ' + e.lacre) + '</span>' + (extra ? '<i>' + extra + '</i>' : '') + '</div>';
+}
+function vF2() {
+  const f = S.f2, v = vis(), pronto = fim(), sn = snap() || f;
+  const fila = sn.fila, pilha = sn.pilha, lista = sn.lista, desc = sn.desc;
+  let h = cab(2, 'A Central de Triagem', 'Leve todas as evidências CONFERIDAS para a lista de custódia em ordem crescente de lacre. Descarte as DIVERGENTES. A pilha de retenção tem ' + f.capacidade + ' lugares.');
+  if (pronto) {
+    if (S.msg) h += vMsg(S.msg.texto, S.msg.ok ? (f.venceu ? 'ok' : 'info') : 'erro');
+    if (f.sem_saida) h += vMsg('Não sobrou jogada útil. Use Desfazer ou reinicie a fase.', 'erro');
+  }
+  h += '<section class="card estr"><div class="zona-e"><h2>Fila de entrada <span class="mut">sai pela frente</span></h2><div class="linha trilho">' + (fila.length ? fila.map((c, i) => vEv(c, i === 0 ? 'frente' : '', v)).join('') : '<span class="vazio">vazia</span>') + '</div></div>' +
+    (sn.mao ? '<div class="mao"><span class="mut">em trânsito</span>' + vEv(sn.mao, '', { foco: sn.mao }) + '</div>' : '') +
+    '<div class="duas"><div class="zona-e"><h2>Pilha de retenção <span class="mut">' + pilha.length + ' de ' + f.capacidade + '</span></h2><div class="coluna poco">' + (pilha.length ? pilha.map((c, i) => vEv(c, i === 0 ? 'topo' : '', v)).join('') : '<span class="vazio">vazia</span>') + '</div></div>' +
+    '<div class="zona-e"><h2>Descarte</h2><div class="linha">' + (desc.length ? desc.map(c => vEv(c, '', v)).join('') : '<span class="vazio">vazio</span>') + '</div></div></div>' +
+    '<div class="zona-e"><h2>Lista de custódia <span class="mut">entra pelo fim</span></h2><div class="linha">' + (lista.length ? lista.map(c => vEv(c, '', v)).join('<span class="seta" aria-hidden="true">→</span>') : '<span class="vazio">vazia</span>') + '</div></div></section>';
+  h += '<section class="card"><div class="row"><button class="btn" data-a="f2" data-t="consultar">Consultar a frente</button><button class="btn pri" data-a="f2" data-t="aceitar">Aceitar na custódia</button><button class="btn pri" data-a="f2" data-t="reter">Reter na pilha</button><button class="btn pri" data-a="f2" data-t="recuperar">Recuperar da pilha</button><button class="btn pri" data-a="f2" data-t="descartar">Descartar</button><span class="sp"></span><button class="btn" data-a="f2" data-t="desfazer">Desfazer</button><button class="btn" data-a="f2" data-t="reiniciar">Reiniciar fase</button></div></section>';
+  return h;
+}
+
+/* ===== Desenho: Fase 3 ===== */
+/* Posição de cada local no desenho. É só layout: as ligações, portas e pistas vêm do servidor. */
+const POSICAO = { A: [78, 165], B: [236, 60], C: [236, 270], D: [398, 60], E: [398, 270], F: [560, 270], G: [236, 165], H: [560, 60], I: [560, 165] };
+function locaisDoMapa() {
+  const m = S.f3.mapa, locais = {};
+  m.locais.forEach((l, i) => {
+    const p = POSICAO[l.id] || [80 + (i % 4) * 160, 60 + Math.floor(i / 4) * 105];
+    const curto = l.nome.length > 13 ? l.nome.split(' ').pop() : l.nome;   // nomes longos não cabem na caixa
+    const sub = l.id === m.inicio ? 'início' : l.id === m.destino ? 'destino' : l.pista ? 'guarda a pista ' + l.pista : '';
+    locais[l.id] = { nome: curto, pista: l.pista, x: p[0], y: p[1], sub };
+  });
+  return locais;
+}
+function estadoMapa() { const sn = snap(); return sn && sn.pos ? sn : S.f3.estado; }
+function vMapa() {
+  const f = S.f3, m = f.mapa, LOCAIS = locaisDoMapa(), e = estadoMapa(), v = vis(), sv = v.sv || null, pronto = fim();
+  const validas = pronto && e.pos === f.estado.pos && !f.chegou ? f.validos : [];
+  const noCam = (c, u, w) => { for (let i = 0; i + 1 < c.length; i++) if ((c[i] === u && c[i + 1] === w) || (c[i] === w && c[i + 1] === u)) return true; return false; };
+  const sol = (sv && sv.cam) || (pronto && f.solver && f.solver.caminho) || null;
+  const eh = (par, u, w) => par && ((par[0] === u && par[1] === w) || (par[0] === w && par[1] === u));
+  let g = '';
+  m.arestas.forEach(([u, w, p]) => {
+    const a = LOCAIS[u], b = LOCAIS[w]; let x1 = a.x, y1 = a.y, x2 = b.x, y2 = b.y;
+    if (a.x === b.x) { y1 += a.y < b.y ? 23 : -23; y2 += a.y < b.y ? -23 : 23; } else if (a.y === b.y) { x1 += a.x < b.x ? 62 : -62; x2 += a.x < b.x ? -62 : 62; } else { x1 += a.x < b.x ? 62 : -62; x2 += a.x < b.x ? -62 : 62; y1 += a.y < b.y ? 12 : -12; y2 += a.y < b.y ? -12 : 12; }
+    const aberta = p && e.pistas.includes(p); let cls = 'ar' + (p ? ' ' + p.toLowerCase() + (aberta ? ' aberta' : ' trancada') : '');
+    if (eh(v.aresta, u, w)) cls += v.ok ? ' chk-ok' : ' chk-no';
+    else if (sv && sv.alvo && eh([sv.exp, sv.alvo], u, w)) cls += sv.dup ? ' chk-no' : ' chk-ok';
+    else if (sol && noCam(sol, u, w)) cls += ' sol'; else if (!sv && noCam(e.caminho, u, w)) cls += ' feito';
+    g += '<line class="' + cls + '" x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '"></line>';
+    if (p) g += '<text class="porta ' + p.toLowerCase() + '" x="' + ((x1 + x2) / 2 + (a.x === b.x ? 8 : 0)) + '" y="' + ((y1 + y2) / 2 + (a.x === b.x ? 4 : -8)) + '" text-anchor="' + (a.x === b.x ? 'start' : 'middle') + '">' + esc(p) + (aberta ? ' aberta' : '') + '</text>';
+  });
+  Object.keys(LOCAIS).forEach(k => {
+    const l = LOCAIS[k], aqui = k === e.pos, pode = validas.includes(k);
+    let cls = 'no' + (aqui ? ' aqui' : '') + (pode ? ' pode' : '') + (e.caminho.includes(k) && !aqui ? ' visto' : '');
+    if (sv && sv.exp === k) cls += ' exp'; if (sv && sv.alvo === k) cls += sv.dup ? ' alvo-no' : ' alvo';
+    g += '<g class="' + cls + '"' + (pode ? ' data-a="f3" data-d="' + k + '" role="button" tabindex="0" aria-label="Ir para ' + k + ', ' + esc(l.nome) + '"' : '') + '><rect x="' + (l.x - 62) + '" y="' + (l.y - 23) + '" width="124" height="46" rx="8"></rect><text class="nm" x="' + l.x + '" y="' + (l.y - 3) + '" text-anchor="middle">' + k + ' · ' + esc(l.nome) + '</text><text class="sb" x="' + l.x + '" y="' + (l.y + 13) + '" text-anchor="middle">' + (aqui ? 'você está aqui' : esc(l.sub)) + '</text>' +
+      (l.pista ? '<circle class="pst ' + l.pista.toLowerCase() + (e.pistas.includes(l.pista) ? ' pega' : '') + '" cx="' + (l.x + 50) + '" cy="' + (l.y - 23) + '" r="7"></circle>' : '') + '</g>';
+  });
+  const me = LOCAIS[e.pos]; g += '<circle class="eu" cx="' + (me.x - 50) + '" cy="' + (me.y - 23) + '" r="8"></circle>';
+  return '<svg class="mapa" viewBox="0 0 640 330" role="group" aria-label="' + esc(m.nome) + '. Você está em ' + e.pos + '.">' + g + '</svg>';
+}
+function vF3() {
+  const f = S.f3, m = f.mapa, e = estadoMapa(), pronto = fim(), sv = vis().sv || null, total = m.energia_inicial;
+  const pistasDoMapa = m.locais.filter(l => l.pista).map(l => l.pista);
+  let h = cab(3, 'O Mapa das Seções', 'Saia da Central (' + m.inicio + ') e chegue à Validação (' + m.destino + '). Clique em um local vizinho para andar. Cada movimento gasta 1 de energia, e passagens tracejadas só abrem com a pista certa.');
+  h += '<section class="card"><div class="hud"><div class="hb"><span>Energia</span><div class="pips">' + Array.from({ length: total }, (_, i) => '<i class="' + (i < e.energia ? 'on' : '') + '"></i>').join('') + '<b>' + e.energia + ' de ' + total + '</b></div></div>' +
+    '<div class="hb"><span>Pistas</span><div class="pips">' + pistasDoMapa.map(p => '<em class="pt ' + p.toLowerCase() + (e.pistas.includes(p) ? ' on' : '') + '">' + esc(p) + '</em>').join('') + '</div></div>' +
+    '<div class="hb gr"><span>Caminho</span><b>' + e.caminho.join(' → ') + '</b></div></div>' + vMapa() +
+    (sv ? '<div class="fronteira"><span class="mut">' + esc(sv.tipo) + (sv.tipo === 'Fila' ? ' (a frente está à esquerda)' : ' (a chamada mais recente está à esquerda)') + '</span><div class="chips">' + (sv.fr.length ? sv.fr.slice(0, 14).map((x, i) => '<span class="chip' + (i === 0 ? ' pri' : '') + '">' + esc(x) + '</span>').join('') + (sv.fr.length > 14 ? '<span class="chip">+' + (sv.fr.length - 14) + '</span>' : '') : '<span class="vazio">vazia</span>') + '</div></div>' : '') +
+    '<div class="legenda"><span><i class="lg tr"></i>porta trancada</span><span><i class="lg ab"></i>porta aberta</span><span><i class="lg fe"></i>seu caminho</span><span><i class="lg so"></i>caminho do solver</span><span><i class="qd cmp"></i>estado que o solver está examinando</span></div></section>';
+  if (pronto && S.msg) h += vMsg(S.msg.texto, S.msg.ok ? 'ok' : 'erro');
+  if (pronto && f.sem_saida) h += vMsg('Sem movimentos possíveis a partir daqui. Use Desfazer ou reinicie a fase.', 'erro');
+  h += '<section class="card"><div class="row">' + (f.chegou ? '' : f.vizinhos.map(a => '<button class="btn pri" data-a="f3" data-d="' + a.destino + '">Ir para ' + a.destino + '</button>').join('')) + '<span class="sp"></span><button class="btn" data-a="f3-desfazer">Desfazer</button><button class="btn" data-a="f3-reset">Reiniciar fase</button></div></section>';
+  h += '<section class="card"><h2>Solver</h2><p class="mut">O computador resolve o mapa do início, com ' + total + ' de energia, usando as mesmas regras. Acompanhe no mapa qual estado ele examina a cada passo.</p><div class="row"><button class="btn" data-a="f3-solver" data-g="bfs">Resolver com BFS</button><button class="btn" data-a="f3-solver" data-g="dfs">Resolver com DFS</button></div>';
+  if (f.solver && pronto) { const r = f.solver; h += '<div class="stats"><div><span>Caminho (' + esc(r.algoritmo) + ')</span><b>' + (r.caminho ? r.caminho.join(' → ') : 'sem solução') + '</b></div><div><span>Custo</span><b>' + (r.caminho ? r.custo : '—') + '</b></div><div><span>Estados expandidos</span><b>' + r.expandidos + '</b></div><div><span>Repetidos barrados</span><b>' + r.repetidos + '</b></div></div>'; }
+  return h + '</section>';
+}
+
 /* ===== Desenho: barra de transporte ===== */
 const IC = {
   ant: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2.5v14H6zM19 5v14l-9.5-7z"/></svg>',
@@ -204,7 +284,7 @@ function vMaquina() {
 }
 /* semDock = true evita recriar a barra de transporte enquanto o usuário a arrasta. */
 function desenhar(semDock) {
-  const telas = { inicio: vInicio, 'fase-1': vF1 };
+  const telas = { inicio: vInicio, 'fase-1': vF1, 'fase-2': vF2, 'fase-3': vF3 };
   document.getElementById('nav').innerHTML = vNav();
   document.getElementById('selos').innerHTML = vSelos();
   document.getElementById('jogo').innerHTML = (telas[S.rota] || vInicio)();
@@ -232,10 +312,17 @@ function agir(el) {
   }
   if (a === 'f1-ordenar') return acao(1, 'ordenar', { criterio: S.escolha.criterio, algoritmo: S.escolha.algoritmo });
   if (a === 'f1-reset') return acao(1, 'reiniciar');
+  if (a === 'f2') return acao(2, el.dataset.t);
+  if (a === 'f3') return acao(3, 'mover', { destino: el.dataset.d });
+  if (a === 'f3-desfazer') return acao(3, 'desfazer');
+  if (a === 'f3-reset') return acao(3, 'reiniciar');
+  if (a === 'f3-solver') return acao(3, 'solver', { algoritmo: el.dataset.g });
 }
 document.addEventListener('click', ev => { const el = ev.target.closest('[data-a]'); if (el && !el.disabled) agir(el); });
 document.addEventListener('change', ev => { const c = ev.target.dataset && ev.target.dataset.c; if (c) S.escolha[c] = ev.target.value; if (ev.target.id === 'scrub') desenhar(); });
 document.addEventListener('input', ev => { if (ev.target.id === 'scrub') { parar(); S.cod = null; S.pi = Number(ev.target.value); desenhar(true); } });
+/* Os locais do mapa são desenhos (SVG): Enter ou espaço valem como clique. */
+document.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('g[data-a]')) { ev.preventDefault(); agir(ev.target); } });
 document.addEventListener('keydown', ev => {
   const tg = ev.target.tagName;
   if (tg === 'INPUT' || tg === 'SELECT' || tg === 'TEXTAREA' || S.passos.length < 2) return;

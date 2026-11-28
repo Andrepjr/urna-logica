@@ -31,12 +31,15 @@ class Gravacao:
     chamadas: list[dict]
 
 
-def gravar(acao: Callable, *argumentos: Any) -> Gravacao:
+def gravar(acao: Callable, *argumentos: Any, so_funcoes: tuple[str, ...] | None = None) -> Gravacao:
     """Executa `acao(*argumentos)` observando a execução e devolve a gravação.
 
+    `so_funcoes`, se informado, limita a narração a essas funções. Serve para
+    jogadas que rodam muito código (o solver): narra-se só a busca, e não cada
+    regra aplicada dentro dela. A lista de funções chamadas continua completa.
     O aviso de linhas é desligado no `finally`, mesmo que a ação levante exceção.
     """
-    observador = _Observador()
+    observador = _Observador(so_funcoes)
     anterior = sys.gettrace()
     sys.settrace(observador.ao_chamar)
     try:
@@ -61,7 +64,8 @@ def caminho_relativo(arquivo: str) -> str | None:
 class _Observador:
     """Recebe os avisos do Python e monta a lista de passos e de funções chamadas."""
 
-    def __init__(self) -> None:
+    def __init__(self, so_funcoes: tuple[str, ...] | None = None) -> None:
+        self._so_funcoes = so_funcoes
         self.passos: list[dict] = []
         self._contagem: dict[tuple[str, str], int] = {}    # (arquivo, função) -> nº de chamadas
         self._ordem: list[tuple[str, str]] = []            # na ordem da primeira chamada
@@ -83,7 +87,8 @@ class _Observador:
             self._contagem[identificacao] = 0
             self._ordem.append(identificacao)
         self._contagem[identificacao] += 1
-        if narracao.tem_regras(funcao):
+        narrada = self._so_funcoes is None or funcao in self._so_funcoes
+        if narrada and narracao.tem_regras(funcao):
             return self.na_linha                           # acompanha esta função linha a linha
         return None
 
@@ -120,6 +125,11 @@ class _Observador:
     def _anotar(self, regra: narracao.Regra, quadro, linha: int) -> None:
         """Monta o passo com as variáveis locais do momento e o guarda."""
         variaveis = quadro.f_locals
+        if regra.pilha:
+            # Regras de funções recursivas recebem também as variáveis das chamadas
+            # que estão "empilhadas" acima desta, da mais recente para a mais antiga.
+            variaveis = dict(variaveis)
+            variaveis["_pilha"] = _chamadas_empilhadas(quadro)
         try:
             texto = regra.texto(variaveis)
             if texto is None:
@@ -128,15 +138,51 @@ class _Observador:
         except (KeyError, IndexError, AttributeError, TypeError):
             # Uma regra que não consegue ler as variáveis nunca pode derrubar a jogada.
             return
-        self.passos.append({
+        passo = {
             "arquivo": self._relativo(quadro.f_code.co_filename),
             "funcao": quadro.f_code.co_qualname,
             "linha": linha,
             "texto": texto,
             "vis": vis,
-        })
+        }
+        # Uma instrução escrita em várias linhas faz o Python avisar a primeira
+        # linha duas vezes. O passo idêntico ao anterior é descartado.
+        if self.passos and self.passos[-1] == passo:
+            return
+        self.passos.append(passo)
 
     def _relativo(self, arquivo: str) -> str | None:
         if arquivo not in self._relativos:
             self._relativos[arquivo] = caminho_relativo(arquivo)
         return self._relativos[arquivo]
+
+
+def _chamadas_empilhadas(quadro) -> list[dict]:
+    """Variáveis locais de cada chamada da mesma função ainda em andamento (a atual primeiro)."""
+    funcao = quadro.f_code.co_qualname
+    empilhadas = []
+    while quadro is not None:
+        if quadro.f_code.co_qualname == funcao:
+            empilhadas.append(quadro.f_locals)
+        quadro = quadro.f_back
+    return empilhadas
+
+
+def passo_manual(arquivo: str, funcao: str, trecho: str, texto: str, vis: dict) -> dict:
+    """Monta um passo de alto nível apontando para a linha real que contém o trecho.
+
+    Usado nas jogadas que não são gravadas linha a linha (o desfazer da Fase 2).
+    Levanta ValueError se o trecho não existe mais na função.
+    """
+    with open(os.path.join(RAIZ_DO_PROJETO, arquivo), encoding="utf-8") as fonte:
+        linhas = fonte.read().splitlines()
+    nome = funcao.split(".")[-1]
+    dentro = False
+    for numero, linha in enumerate(linhas, start=1):
+        if linha.lstrip().startswith(f"def {nome}("):
+            dentro = True
+        elif dentro and linha.lstrip().startswith("def "):
+            break
+        if dentro and trecho in linha:
+            return {"arquivo": arquivo, "funcao": funcao, "linha": numero, "texto": texto, "vis": vis}
+    raise ValueError(f"trecho não encontrado em {arquivo}, {funcao}: {trecho}")

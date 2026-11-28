@@ -9,16 +9,25 @@ import ast
 import os
 
 from algoritmos.ordenacao import merge_sort
+from estruturas.avl import ArvoreAVL
 from interface_web import resumos
-from interface_web.gravador import RAIZ_DO_PROJETO, gravar
+from interface_web.gravador import RAIZ_DO_PROJETO, gravar, passo_manual
 from interface_web.sessao import Sessao
 from jogo.fase1 import ALGORITMOS, CRITERIOS, chave_auditoria, ordenar_lote
+from jogo.fase2 import ACEITAR, DESCARTAR, RECUPERAR, RETER
+from jogo.fase3 import ALGORITMOS_DE_BUSCA, resolver
 from jogo.progresso import TOTAL_DE_FASES
+from jogo.regras_mapa import acoes_validas
 from modelo.registro import Registro
 
 # Nomes curtos usados pela página, na mesma ordem das listas de jogo/fase1.py.
 CHAVES_DE_CRITERIO = ("horario", "zona", "zonasecao", "completo")
 CHAVES_DE_ALGORITMO = ("bubble", "merge", "quick")
+TIPOS_DA_TRIAGEM = {"aceitar": ACEITAR, "reter": RETER, "recuperar": RECUPERAR, "descartar": DESCARTAR}
+# Na web o solver oferece BFS e DFS recursiva (posições 0 e 1 de ALGORITMOS_DE_BUSCA).
+INDICE_DA_BUSCA = {"bfs": 0, "dfs": 1}
+# No solver só a busca é narrada; as regras aplicadas dentro dela rodam sem virar passo.
+FUNCOES_NARRADAS_NO_SOLVER = ("bfs", "_visitar")
 
 
 class RequisicaoInvalida(Exception):
@@ -30,7 +39,8 @@ def estado_do_jogo(sessao: Sessao) -> dict:
     return {
         "seed": sessao.seed,
         "selos": _selos(sessao),
-        "fases": {"1": estado_da_fase1(sessao)},
+        "fases": {"1": estado_da_fase1(sessao), "2": estado_da_fase2(sessao),
+                  "3": estado_da_fase3(sessao)},
         "intros": resumos.introducoes(),
     }
 
@@ -78,6 +88,20 @@ def executar_acao(sessao: Sessao, corpo: object) -> dict:
             return _ordenar(sessao, params)
         if fase == 1 and tipo == "reiniciar":
             return _reiniciar_fase1(sessao)
+        if fase == 2 and (tipo == "consultar" or tipo in TIPOS_DA_TRIAGEM):
+            return _jogar_triagem(sessao, tipo)
+        if fase == 2 and tipo == "desfazer":
+            return _desfazer_triagem(sessao)
+        if fase == 2 and tipo == "reiniciar":
+            return _reiniciar_fase2(sessao)
+        if fase == 3 and tipo == "mover":
+            return _mover(sessao, params)
+        if fase == 3 and tipo == "desfazer":
+            return _desfazer_movimento(sessao)
+        if fase == 3 and tipo == "solver":
+            return _resolver_mapa(sessao, params)
+        if fase == 3 and tipo == "reiniciar":
+            return _reiniciar_fase3(sessao)
     raise RequisicaoInvalida(f"ação desconhecida: fase {fase!r}, tipo {tipo!r}")
 
 
@@ -206,3 +230,223 @@ def _achar_funcao(arvore: ast.AST, partes: list[str]) -> ast.FunctionDef | None:
             return no
     return None
 
+
+# ---------- Fase 2 ----------
+
+def estado_da_fase2(sessao: Sessao) -> dict:
+    """Estado da Fase 2: os códigos em cada estrutura e os dados de cada evidência."""
+    triagem = sessao.triagem
+    fila, pilha, lista, descarte = triagem.retrato()
+    evidencias = {}
+    for estrutura in (triagem.fila, triagem.retencao, triagem.custodia, triagem.descarte):
+        for evidencia in estrutura:
+            evidencias[evidencia.codigo] = {"status": evidencia.status, "lacre": evidencia.ordem_custodia}
+    return {
+        "fila": list(fila), "pilha": list(pilha), "lista": list(lista), "desc": list(descarte),
+        "capacidade": triagem.capacidade_retencao,
+        "evidencias": evidencias,
+        "venceu": triagem.venceu(),
+        "sem_saida": triagem.sem_saida(),
+        "historico": [f"{acao.tipo} {acao.evidencia.codigo}" for acao in triagem.historico],
+    }
+
+
+def _retrato_da_fase2(sessao: Sessao) -> dict:
+    """As quatro estruturas no formato de `vis.snap`, sem item em trânsito."""
+    estado = estado_da_fase2(sessao)
+    return {"fila": estado["fila"], "pilha": estado["pilha"], "lista": estado["lista"],
+            "desc": estado["desc"], "mao": None}
+
+
+def _jogar_triagem(sessao: Sessao, tipo: str) -> dict:
+    """Fase 2: consultar, aceitar, reter, recuperar ou descartar, gravando os passos."""
+    triagem = sessao.triagem
+    if tipo == "consultar":
+        gravacao = gravar(triagem.consultar)
+    else:
+        gravacao = gravar(triagem.executar, TIPOS_DA_TRIAGEM[tipo])
+    executou, mensagem = gravacao.retorno
+    mensagem = _frase(mensagem)
+    if executou and tipo != "consultar":
+        ultima = triagem.historico.topo()
+        sessao.progresso.registrar(2, f"{ultima.tipo} {ultima.evidencia.codigo}")
+    if triagem.venceu() and sessao.progresso.conceder_selo(2):
+        mensagem += " Custódia completa: selo 2 conquistado."
+    resumo, tecnico = resumos.da_triagem(tipo, executou, mensagem, estado_da_fase2(sessao))
+    return _resposta(sessao, executou, mensagem, estado_da_fase2(sessao), gravacao.passos,
+                     resumo, tecnico, gravacao.chamadas)
+
+
+def _desfazer_triagem(sessao: Sessao) -> dict:
+    """Fase 2: desfaz a última ação. O refazer do histórico roda sem gravação linha a linha.
+
+    A jogada recebe três passos de alto nível, apontando para as linhas reais de `Pilha.pop`.
+    """
+    triagem = sessao.triagem
+    passos: list[dict] = []
+    chamadas: list[dict] = []
+    if not triagem.historico.esta_vazia():
+        ultima = triagem.historico.topo()
+        passos.append(passo_manual(
+            "estruturas/pilha.py", "Pilha.pop", "valor = self._topo.valor",
+            f"Olha o topo do histórico: a última ação foi \"{ultima.tipo.lower()} {ultima.evidencia.codigo}\".",
+            {"snap": _retrato_da_fase2(sessao)}))
+    desfez, mensagem = triagem.desfazer()
+    mensagem = _frase(mensagem)
+    restantes = len(triagem.historico)
+    if desfez:
+        sessao.progresso.registrar(2, mensagem)
+        passos.append(passo_manual(
+            "estruturas/pilha.py", "Pilha.pop", "self._topo = self._topo.proximo",
+            f"Tira essa ação do topo. Sobram {restantes} no histórico.", {}))
+        passos.append(passo_manual(
+            "estruturas/pilha.py", "Pilha.pop", "return valor",
+            f"Volta as estruturas ao início e refaz as {restantes} ações que sobraram. "
+            "O resultado é o jogo como estava antes.",
+            {"snap": _retrato_da_fase2(sessao)}))
+        chamadas = [
+            {"arquivo": "jogo/fase2.py", "funcao": "Triagem.desfazer", "n": 1,
+             "nota": "tira a última ação e refaz as anteriores"},
+            {"arquivo": "estruturas/pilha.py", "funcao": "Pilha.pop", "n": 1 + restantes,
+             "nota": "tira do topo da pilha"},
+            {"arquivo": "jogo/fase2.py", "funcao": "Triagem.executar", "n": restantes,
+             "nota": "valida e só depois move a evidência"},
+        ]
+    resumo, tecnico = resumos.do_desfazer_da_triagem(desfez, restantes, estado_da_fase2(sessao))
+    return _resposta(sessao, desfez, mensagem, estado_da_fase2(sessao), passos, resumo, tecnico, chamadas)
+
+
+def _reiniciar_fase2(sessao: Sessao) -> dict:
+    sessao.reiniciar_fase2()
+    return _resposta_de_reinicio(sessao, "fase-2", estado_da_fase2(sessao),
+                                 "Fase reiniciada: todas as evidências voltaram para a fila.")
+
+
+# ---------- Fase 3 ----------
+
+def estado_da_fase3(sessao: Sessao) -> dict:
+    """Estado da Fase 3: o mapa (locais e conexões), o estado do jogador e o último solver."""
+    mapa = sessao.mapa
+    grafo = mapa.grafo
+    exploracao = sessao.exploracao
+    estado = exploracao.estado
+    locais = [{"id": v, "nome": grafo.nome(v), "pista": grafo.pista(v)} for v in grafo.vertices()]
+    arestas = []
+    for vertice in grafo.vertices():
+        for aresta in grafo.vizinhos(vertice):
+            if vertice < aresta.destino:        # cada ligação aparece nas duas listas; conta uma vez
+                arestas.append([vertice, aresta.destino, aresta.porta])
+    return {
+        "mapa": {"nome": mapa.nome, "inicio": mapa.inicio, "destino": mapa.destino,
+                 "energia_inicial": mapa.energia_inicial, "locais": locais, "arestas": arestas},
+        "estado": {"pos": estado.posicao, "pistas": list(estado.chave()[1]),
+                   "energia": estado.energia, "caminho": exploracao.caminho()},
+        "vizinhos": [{"destino": a.destino, "porta": a.porta} for a in grafo.vizinhos(estado.posicao)],
+        "validos": [acao.destino for acao in acoes_validas(estado, grafo)],
+        "chegou": exploracao.chegou(),
+        "sem_saida": exploracao.sem_saida(),
+        "solver": sessao.solver,
+    }
+
+
+def _mover(sessao: Sessao, params: dict) -> dict:
+    """Fase 3: tenta andar para um local vizinho, gravando as regras conferidas."""
+    destino = params.get("destino")
+    if not isinstance(destino, str) or not destino:
+        raise RequisicaoInvalida("informe o destino do movimento")
+    exploracao = sessao.exploracao
+    if exploracao.chegou():
+        resumo, tecnico = resumos.do_movimento(False, destino, exploracao.estado, exploracao.estado,
+                                               estado_da_fase3(sessao), sessao.mapa)
+        return _resposta(sessao, False, "Você já chegou ao destino. Reinicie a fase para andar de novo.",
+                         estado_da_fase3(sessao), [], resumo, tecnico, [])
+    antes = exploracao.estado
+    gravacao = gravar(exploracao.mover, destino)
+    moveu, mensagem = gravacao.retorno
+    mensagem = _frase(mensagem)
+    if moveu:
+        sessao.solver = None
+        sessao.progresso.registrar(3, f"mover para {destino}")
+        if exploracao.chegou():
+            mensagem += " Você chegou ao destino."
+            if sessao.progresso.conceder_selo(3):
+                mensagem += " Selo 3 conquistado."
+        elif exploracao.sem_saida():
+            mensagem += " A energia acabou antes do destino."
+    resumo, tecnico = resumos.do_movimento(moveu, destino, antes, exploracao.estado,
+                                           estado_da_fase3(sessao), sessao.mapa)
+    tecnico["valores"].append(["Estados já vistos", len(exploracao.visitados)])
+    return _resposta(sessao, moveu, mensagem, estado_da_fase3(sessao), gravacao.passos,
+                     resumo, tecnico, gravacao.chamadas)
+
+
+def _desfazer_movimento(sessao: Sessao) -> dict:
+    """Fase 3: volta ao estado guardado na pilha."""
+    exploracao = sessao.exploracao
+    gravacao = gravar(exploracao.desfazer)
+    desfez, mensagem = gravacao.retorno
+    mensagem = _frase(mensagem)
+    if desfez:
+        sessao.solver = None
+        sessao.progresso.registrar(3, mensagem)
+    resumo, tecnico = resumos.do_desfazer_do_mapa(desfez, exploracao.estado)
+    return _resposta(sessao, desfez, mensagem, estado_da_fase3(sessao), gravacao.passos,
+                     resumo, tecnico, gravacao.chamadas)
+
+
+def _resolver_mapa(sessao: Sessao, params: dict) -> dict:
+    """Fase 3: roda o solver (BFS ou DFS recursiva) do início do mapa, narrando só a busca."""
+    algoritmo = params.get("algoritmo")
+    if algoritmo not in INDICE_DA_BUSCA:
+        raise RequisicaoInvalida("busca desconhecida: use 'bfs' ou 'dfs'")
+    indice = INDICE_DA_BUSCA[algoritmo]
+    nome = ALGORITMOS_DE_BUSCA[indice][0]
+    visitados = ArvoreAVL()
+    gravacao = gravar(resolver, sessao.mapa, indice, visitados, so_funcoes=FUNCOES_NARRADAS_NO_SOLVER)
+    resultado = gravacao.retorno
+    sessao.solver = {
+        "algoritmo": nome,
+        "caminho": resultado.caminho,
+        "custo": resultado.custo,
+        "expandidos": resultado.estados_expandidos,
+        "repetidos": resultado.estados_repetidos,
+        "max_fronteira": resultado.max_fronteira,
+        "altura_avl": visitados.altura(),
+        "rotacoes": dict(visitados.rotacoes),
+        "energia": sessao.mapa.energia_inicial,
+    }
+    sessao.progresso.registrar(3, f"solver {nome}: {resultado.estados_expandidos} estados expandidos")
+    if resultado.caminho is None:
+        mensagem = f"{nome} terminou: sem solução."
+    else:
+        mensagem = f"{nome} terminou: caminho {' → '.join(resultado.caminho)}."
+    resumo, tecnico = resumos.do_solver(algoritmo, sessao.solver)
+    return _resposta(sessao, resultado.caminho is not None, mensagem, estado_da_fase3(sessao),
+                     gravacao.passos, resumo, tecnico, gravacao.chamadas)
+
+
+def _reiniciar_fase3(sessao: Sessao) -> dict:
+    sessao.reiniciar_fase3()
+    return _resposta_de_reinicio(sessao, "fase-3", estado_da_fase3(sessao),
+                                 "Fase reiniciada: você voltou ao início com a energia cheia.")
+
+
+# ---------- apoio comum ----------
+
+def _resposta(sessao: Sessao, ok: bool, mensagem: str, estado: dict, passos: list[dict],
+              resumo: list[dict], tecnico: dict, chamadas: list[dict]) -> dict:
+    """Monta a resposta no formato do contrato da API."""
+    tecnico["chamadas"] = chamadas
+    return {"ok": ok, "mensagem": mensagem, "selos": _selos(sessao), "estado": estado,
+            "passos": passos, "resumo": resumo, "tecnico": tecnico}
+
+
+def _resposta_de_reinicio(sessao: Sessao, rota: str, estado: dict, mensagem: str) -> dict:
+    """Resposta de um reinício de fase: sem passos, com o painel de entrada da tela."""
+    intro = resumos.introducoes()[rota]
+    return _resposta(sessao, True, mensagem, estado, [], intro["resumo"], dict(intro["tecnico"]), [])
+
+
+def _frase(mensagem: str) -> str:
+    """Põe a primeira letra em maiúscula e o ponto final nas mensagens do motor."""
+    return mensagem[0].upper() + mensagem[1:] + "."

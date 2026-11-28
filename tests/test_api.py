@@ -13,6 +13,12 @@ from interface_web.sessao import Sessao
 CHAVES_DA_RESPOSTA = ["estado", "mensagem", "ok", "passos", "resumo", "selos", "tecnico"]
 
 
+def acao(sessao: Sessao, fase: int, tipo: str, **params) -> dict:
+    resposta = api.executar_acao(sessao, {"fase": fase, "tipo": tipo, "params": params})
+    json.dumps(resposta)        # toda resposta precisa virar JSON
+    return resposta
+
+
 def ordenar(sessao: Sessao, criterio: str, algoritmo: str) -> dict:
     return api.executar_acao(sessao, {"fase": 1, "tipo": "ordenar",
                                       "params": {"criterio": criterio, "algoritmo": algoritmo}})
@@ -90,6 +96,154 @@ class TestOrdenar(unittest.TestCase):
         self.assertEqual(resposta["estado"]["lote"], embaralhado)
         self.assertIsNone(resposta["estado"]["resultado"])
         self.assertTrue(resposta["selos"][0])
+
+
+class TestTriagem(unittest.TestCase):
+
+    SOLUCAO = ["reter", "aceitar", "descartar", "aceitar", "descartar", "recuperar", "aceitar"]
+
+    def test_estado_inicial(self):
+        estado = api.estado_do_jogo(Sessao(2042))["fases"]["2"]
+        self.assertEqual(estado["fila"], ["E1", "E2", "E3", "E4", "E5", "E6"])
+        self.assertEqual((estado["pilha"], estado["lista"], estado["desc"]), ([], [], []))
+        self.assertEqual(estado["capacidade"], 2)
+        self.assertEqual(estado["evidencias"]["E1"], {"status": "CONFERIDA", "lacre": 3})
+        self.assertFalse(estado["venceu"])
+
+    def test_cada_tipo_de_acao_devolve_o_contrato(self):
+        sessao = Sessao(2042)
+        for tipo in ("consultar", "reter", "aceitar", "descartar", "recuperar", "desfazer", "reiniciar"):
+            with self.subTest(tipo=tipo):
+                resposta = acao(sessao, 2, tipo)
+                self.assertEqual(sorted(resposta), CHAVES_DA_RESPOSTA)
+                self.assertIn("chamadas", resposta["tecnico"])
+                self.assertIn("foco", resposta["tecnico"])
+
+    def test_solucao_completa_da_o_selo_2(self):
+        sessao = Sessao(2042)
+        for tipo in self.SOLUCAO:
+            resposta = acao(sessao, 2, tipo)
+            self.assertTrue(resposta["ok"], resposta["mensagem"])
+        self.assertTrue(resposta["estado"]["venceu"])
+        self.assertEqual(resposta["estado"]["lista"], ["E2", "E4", "E1", "E6"])
+        self.assertEqual(resposta["selos"], [False, True, False, False, False])
+        self.assertIn("selo 2 conquistado", resposta["mensagem"])
+
+    def test_jogada_invalida_devolve_ok_false_sem_alterar_o_estado(self):
+        sessao = Sessao(2042)
+        antes = api.estado_da_fase2(sessao)
+        for tipo in ("descartar", "recuperar"):
+            with self.subTest(tipo=tipo):
+                resposta = acao(sessao, 2, tipo)
+                self.assertFalse(resposta["ok"])
+                self.assertEqual(resposta["estado"], antes)
+                self.assertGreater(len(resposta["passos"]), 0)
+                self.assertEqual(resposta["resumo"][0]["titulo"], "Jogada recusada")
+        self.assertIn("E1 não pode ser descartada: está CONFERIDA", acao(sessao, 2, "descartar")["mensagem"])
+
+    def test_desfazer_devolve_passos_de_alto_nivel_e_restaura_o_estado(self):
+        sessao = Sessao(2042)
+        acao(sessao, 2, "reter")
+        antes = api.estado_da_fase2(sessao)
+        acao(sessao, 2, "aceitar")
+        resposta = acao(sessao, 2, "desfazer")
+        self.assertTrue(resposta["ok"])
+        self.assertEqual(resposta["estado"], antes)
+        self.assertEqual([p["funcao"] for p in resposta["passos"]], ["Pilha.pop"] * 3)
+        self.assertEqual(resposta["passos"][-1]["vis"]["snap"]["pilha"], ["E1"])
+
+    def test_desfazer_sem_historico(self):
+        resposta = acao(Sessao(2042), 2, "desfazer")
+        self.assertFalse(resposta["ok"])
+        self.assertEqual(resposta["passos"], [])
+
+    def test_beco_sem_saida_aparece_no_estado_e_no_resumo(self):
+        sessao = Sessao(2042)
+        for tipo in ("aceitar", "reter", "descartar", "reter", "descartar", "aceitar"):
+            resposta = acao(sessao, 2, tipo)
+        self.assertTrue(resposta["estado"]["sem_saida"])
+        self.assertIn("Beco sem saída", [bloco["titulo"] for bloco in resposta["resumo"]])
+
+
+class TestMapa(unittest.TestCase):
+
+    def test_estado_inicial(self):
+        estado = api.estado_do_jogo(Sessao(2042))["fases"]["3"]
+        self.assertEqual(len(estado["mapa"]["locais"]), 9)
+        self.assertEqual(len(estado["mapa"]["arestas"]), 12)
+        self.assertIn(["C", "E", "SEQ"], estado["mapa"]["arestas"])
+        self.assertEqual(estado["estado"], {"pos": "A", "pistas": [], "energia": 6, "caminho": ["A"]})
+        self.assertEqual(estado["validos"], ["B", "C"])
+        self.assertIsNone(estado["solver"])
+
+    def test_cada_tipo_de_acao_devolve_o_contrato(self):
+        sessao = Sessao(2042)
+        pedidos = [("mover", {"destino": "B"}), ("desfazer", {}), ("solver", {"algoritmo": "bfs"}),
+                   ("solver", {"algoritmo": "dfs"}), ("reiniciar", {})]
+        for tipo, params in pedidos:
+            with self.subTest(tipo=tipo, params=params):
+                self.assertEqual(sorted(acao(sessao, 3, tipo, **params)), CHAVES_DA_RESPOSTA)
+
+    def test_caminho_ate_o_destino_da_o_selo_3(self):
+        sessao = Sessao(2042)
+        for destino in "BDEF":
+            resposta = acao(sessao, 3, "mover", destino=destino)
+            self.assertTrue(resposta["ok"], resposta["mensagem"])
+        self.assertTrue(resposta["estado"]["chegou"])
+        self.assertEqual(resposta["estado"]["estado"]["caminho"], list("ABDEF"))
+        self.assertTrue(resposta["selos"][2])
+        self.assertFalse(acao(sessao, 3, "mover", destino="E")["ok"])      # já chegou
+
+    def test_movimento_bloqueado_devolve_ok_false_sem_alterar_o_estado(self):
+        sessao = Sessao(2042)
+        acao(sessao, 3, "mover", destino="C")
+        antes = api.estado_da_fase3(sessao)
+        for destino in ("E", "F", "Z"):
+            with self.subTest(destino=destino):
+                resposta = acao(sessao, 3, "mover", destino=destino)
+                self.assertFalse(resposta["ok"])
+                self.assertEqual(resposta["estado"], antes)
+        self.assertEqual(acao(sessao, 3, "mover", destino="E")["mensagem"],
+                         "Bloqueado: a passagem para E exige a pista SEQ.")
+
+    def test_desfazer_e_reiniciar(self):
+        sessao = Sessao(2042)
+        inicial = api.estado_da_fase3(sessao)
+        acao(sessao, 3, "mover", destino="B")
+        self.assertEqual(acao(sessao, 3, "desfazer")["estado"], inicial)
+        self.assertFalse(acao(sessao, 3, "desfazer")["ok"])
+        acao(sessao, 3, "mover", destino="C")
+        self.assertEqual(acao(sessao, 3, "reiniciar")["estado"], inicial)
+
+    def test_solver_devolve_caminho_metricas_e_passos_no_mapa(self):
+        sessao = Sessao(2042)
+        resposta = acao(sessao, 3, "solver", algoritmo="bfs")
+        solver = resposta["estado"]["solver"]
+        self.assertEqual((solver["caminho"], solver["custo"], solver["expandidos"], solver["repetidos"]),
+                         (list("ABDEF"), 4, 25, 9))
+        self.assertTrue(all("sv" in passo["vis"] for passo in resposta["passos"]))
+        self.assertIn(["Estados expandidos", 25], resposta["tecnico"]["valores"])
+        resposta = acao(sessao, 3, "solver", algoritmo="dfs")
+        self.assertEqual(resposta["estado"]["solver"]["caminho"], list("ABABDEF"))
+        self.assertEqual(resposta["estado"]["solver"]["expandidos"], 18)
+
+    def test_solver_nao_move_o_jogador_nem_da_selo(self):
+        sessao = Sessao(2042)
+        resposta = acao(sessao, 3, "solver", algoritmo="bfs")
+        self.assertEqual(resposta["estado"]["estado"]["pos"], "A")
+        self.assertEqual(resposta["selos"], [False] * 5)
+
+    def test_pedidos_malformados(self):
+        sessao = Sessao(2042)
+        antes = api.estado_do_jogo(sessao)
+        for tipo, params in (("mover", {}), ("mover", {"destino": 5}), ("solver", {"algoritmo": "a*"}),
+                             ("voar", {})):
+            with self.subTest(tipo=tipo, params=params):
+                with self.assertRaises(api.RequisicaoInvalida):
+                    api.executar_acao(sessao, {"fase": 3, "tipo": tipo, "params": params})
+        with self.assertRaises(api.RequisicaoInvalida):
+            api.executar_acao(sessao, {"fase": 2, "tipo": "explodir"})
+        self.assertEqual(api.estado_do_jogo(sessao), antes)
 
 
 class TestPedidosInvalidos(unittest.TestCase):
